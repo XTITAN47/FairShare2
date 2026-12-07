@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   workspaces:
-    name: API + shared (TypeScript)
+    name: API, web and shared (TypeScript)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +26,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run build --workspace @fairshare/web
 
   legacy-server:
     name: Legacy server (Express)

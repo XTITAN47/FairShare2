@@ -1,6 +1,6 @@
 # FairShare 2.0 — Modernization Plan
 
-Owner: Vimarsh · Status: **EXECUTE (Phase 5)** · Date: 2026-12-07
+Owner: Vimarsh · Status: **EXECUTE (Phase 6)** · Date: 2026-12-07
 Process: **STUDY → PLAN → REQUEST → EXECUTE → TEST → IMPROVE** (repeated per phase)
 
 ---
@@ -181,6 +181,16 @@ Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth
 - Idempotent (keyed on `legacyId`), safe to re-run before cut-over.
 - Run it: `npm run build -w @fairshare/api`, then `MONGO_URI=… DATABASE_URL=… npm run import:v1 -w @fairshare/api -- --dry-run --report report.json`. Exit code 2 means a balance would change.
 - Tests: `apps/api/test/migration.test.ts` (dry-run writes nothing, every edge case above, balances via the API equal v1, re-run is a no-op).
+
+### Phase 5 status: done
+- `apps/web`: React 19 + TypeScript, Vite 8, Tailwind 4 with semantic colour tokens (light + dark, follows the OS or a saved choice), Radix dialogs that become bottom sheets on phones, TanStack Query, React Router 7, sonner toasts, lucide icons.
+- One responsive layout for all three targets: bottom tabs on phones (Android), sidebar from tablet width up (Windows / desktop browsers). Safe-area padding for notches and gesture bars.
+- Screens: sign in (email + password, phone OTP with a name step for new numbers, Google button when `VITE_GOOGLE_CLIENT_ID` is set), register, forgot / reset password, verify email; home (overall balance, invites with "that's me" placeholder claim, groups, recent activity); group (expenses by month with search and infinite scroll, balances with suggested payments, pending confirmations and history, members with roles and placeholders, invite by link / email / phone, settings); add / edit expense (several payers, equal / amounts / % / shares with a live "left to assign" hint, accurate to the paisa through the shared `resolveShares`); expense detail with comments and undo-able delete; settle up with a one-tap `upi://` link when the receiver has a UPI ID; activity feed; profile (UPI ID, verify email, add phone, set / change password, signed-in devices, theme); join-by-link page.
+- Sessions: access token kept in memory only; refresh through the `httpOnly` cookie on the web and through a pluggable secret store on Android/Windows; concurrent 401s share one refresh.
+- Live updates: one socket per session; server events only invalidate the affected queries (no polling, no client-side emits).
+- Performance: routes past the first screen are lazy; zod stays out of the first load; vendor code is split into long-lived chunks (app code is ~11 kB gzip).
+- Local development needs no database install: `DATABASE_URL=pglite:./.data/dev` runs an embedded Postgres and applies migrations on start (refused in production).
+- Tests: 22 web tests (split maths, amount parsing, login and phone-OTP flows) plus a manual run in the browser: register → create group → two friends join by link (live member update) → % split expense → pending UPI payment arrives as a live toast → confirm → balances and history update.
 
 ## 5. Future roadmap
 
