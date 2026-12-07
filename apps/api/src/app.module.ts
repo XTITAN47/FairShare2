@@ -2,6 +2,7 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { setAuthRateLimit } from './auth/auth.controller';
 import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config/config.module';
 import { Env, loadEnv } from './config/env';
@@ -15,6 +16,7 @@ export class AppModule {
     static register(envOverride?: Env): DynamicModule {
         const env = envOverride ?? loadEnv();
         const isTest = env.NODE_ENV === 'test';
+        setAuthRateLimit(env.AUTH_RATE_LIMIT_PER_MINUTE);
 
         return {
             module: AppModule,
@@ -25,11 +27,11 @@ export class AppModule {
                         level: env.LOG_LEVEL ?? (isTest ? 'silent' : env.NODE_ENV === 'production' ? 'info' : 'debug'),
                         transport: env.NODE_ENV === 'development' ? { target: 'pino-pretty', options: { singleLine: true } } : undefined,
                         redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
-                        autoLogging: { ignore: (req) => req.url === '/api/v1/health' }
+                        autoLogging: { ignore: (req) => req.url?.startsWith('/api/v1/health') ?? false }
                     }
                 }),
                 ThrottlerModule.forRoot({
-                    throttlers: [{ name: 'default', ttl: 60_000, limit: 300 }],
+                    throttlers: [{ name: 'default', ttl: 60_000, limit: env.RATE_LIMIT_PER_MINUTE }],
                     // Tests sign in far more often than a person would.
                     skipIf: () => isTest
                 }),

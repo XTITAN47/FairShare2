@@ -33,7 +33,12 @@ export const REFRESH_COOKIE = 'fs_rt';
 const COOKIE_PATH = '/api/v1/auth';
 
 /** Tight limits on the endpoints people (or bots) can hammer without an account. */
-const strict = { default: { limit: 10, ttl: 60_000 } };
+let authLimit = 10;
+/** Set from AUTH_RATE_LIMIT_PER_MINUTE; load tests on staging raise it. OTP sends stay fixed (they cost money). */
+export const setAuthRateLimit = (perMinute: number) => {
+    authLimit = perMinute;
+};
+const strict = { default: { limit: () => authLimit, ttl: 60_000 } };
 const otpLimit = { default: { limit: 5, ttl: 60_000 } };
 
 @Controller('auth')

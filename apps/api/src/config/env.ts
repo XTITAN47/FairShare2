@@ -10,6 +10,8 @@ const envSchema = z
         NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
         PORT: z.coerce.number().int().default(4000),
         DATABASE_URL: z.string().optional(),
+        /** Connections per API instance. Keep instances × pool under the database's limit. */
+        DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
         CORS_ORIGINS: list,
         APP_URL: z.string().url().default('http://localhost:5174'),
         JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
@@ -30,6 +32,18 @@ const envSchema = z
         EMAIL_FROM: z.string().default('FairShare <no-reply@example.com>'),
         /** Firebase service account JSON (raw or base64) for Android push. Optional. */
         FCM_SERVICE_ACCOUNT: z.string().optional(),
+        SENTRY_DSN: z.string().url().optional().or(z.literal('').transform(() => undefined)),
+        SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
+        /** Shown in error reports and /health, e.g. the git sha. */
+        RELEASE: z.string().default('dev'),
+        /** Android/Windows builds older than this are asked to update. */
+        MIN_APP_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/, 'use x.y.z').default('2.0.0'),
+        /** Comma-separated feature flags the apps can read from GET /config. */
+        FEATURES: list,
+        /** Requests per minute per client IP. Raise it for load tests from a single machine. */
+        RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).default(300),
+        /** Sign-in, sign-up and password attempts per minute per IP. */
+        AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(10),
         LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional()
     })
     .superRefine((env, ctx) => {

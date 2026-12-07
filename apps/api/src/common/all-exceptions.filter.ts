@@ -1,14 +1,16 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
-import type { Response } from 'express';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { Prisma } from '../generated/prisma/client';
+import { ErrorReporter } from './error-reporter';
 
 /** Every error leaves as { code, message, ...details } JSON. */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-    private readonly logger = new Logger('Exceptions');
+    constructor(private readonly reporter: ErrorReporter = new ErrorReporter()) {}
 
     catch(exception: unknown, host: ArgumentsHost) {
-        const res = host.switchToHttp().getResponse<Response>();
+        const http = host.switchToHttp();
+        const res = http.getResponse<Response>();
 
         if (exception instanceof HttpException) {
             const status = exception.getStatus();
@@ -32,7 +34,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
             }
         }
 
-        this.logger.error(exception instanceof Error ? exception.stack : String(exception));
+        const req = http.getRequest<Request & { user?: { id: string } }>();
+        this.reporter.capture(exception, { method: req?.method, route: req?.route?.path as string | undefined, userId: req?.user?.id });
         return res.status(500).json({ code: 'INTERNAL', message: 'Something went wrong on our side' });
     }
 }

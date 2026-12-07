@@ -44,7 +44,7 @@ async function pgliteAdapter(dataDir: string) {
                     throw new Error('DATABASE_URL is not set');
                 }
                 if (env.DATABASE_URL.startsWith('pglite:')) return pgliteAdapter(env.DATABASE_URL.slice('pglite:'.length));
-                return new PrismaPg({ connectionString: env.DATABASE_URL, max: 10 });
+                return new PrismaPg({ connectionString: env.DATABASE_URL, max: env.DATABASE_POOL_SIZE, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 });
             }
         },
         PrismaService

@@ -1,13 +1,15 @@
 import type { INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { ErrorReporter } from './common/error-reporter';
 import { ENV, Env } from './config/env';
 
 /** Shared by main.ts and the e2e tests so both run the same pipeline. */
-export function configureApp(app: INestApplication) {
+export function configureApp(app: INestApplication, reporter = new ErrorReporter()) {
     const env = app.get<Env>(ENV);
     const express = app as NestExpressApplication;
 
@@ -17,6 +19,8 @@ export function configureApp(app: INestApplication) {
     express.useBodyParser('json', { limit: '200kb' });
 
     app.use(helmet());
+    // Lists of expenses and activity compress ~5x; small responses are left alone.
+    app.use(compression({ threshold: 1024 }));
     app.use(cookieParser());
     app.enableCors({
         origin: (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
@@ -29,7 +33,7 @@ export function configureApp(app: INestApplication) {
         credentials: true
     });
     app.setGlobalPrefix('api/v1');
-    app.useGlobalFilters(new AllExceptionsFilter());
+    app.useGlobalFilters(new AllExceptionsFilter(reporter));
     app.enableShutdownHooks();
     return app;
 }
