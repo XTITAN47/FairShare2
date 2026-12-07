@@ -28,8 +28,19 @@ export const addPlaceholderMemberSchema = z.object({
     name: nameSchema
 });
 
+/** When accepting, optionally take over a placeholder member's spot (and history). */
 export const respondInviteSchema = z.object({
-    accept: z.boolean()
+    accept: z.boolean(),
+    claimMemberId: idSchema.optional()
+});
+export type RespondInviteInput = z.infer<typeof respondInviteSchema>;
+
+export const joinByLinkSchema = z.object({
+    claimMemberId: idSchema.optional()
+});
+
+export const transferOwnershipSchema = z.object({
+    memberId: idSchema
 });
 
 export const updateMemberRoleSchema = z.object({

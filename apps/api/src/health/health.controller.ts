@@ -1,7 +1,9 @@
 import { Controller, Get } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
+import { Public } from '../common/current-user';
 import { PrismaService } from '../prisma/prisma.service';
 
+@Public()
 @SkipThrottle()
 @Controller('health')
 export class HealthController {
