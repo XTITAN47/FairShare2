@@ -10,10 +10,11 @@ import { startNative } from './native';
 import { router } from './router';
 import './index.css';
 
-if (isNative()) {
-    // The Android and Windows shells ship the files themselves; no service worker there.
-    void startNative(router);
-} else if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// Native shells swap in the OS keystore before the first session refresh, so wait for them.
+// They also ship the files themselves: no service worker there.
+const ready = isNative() ? startNative(router).catch((err: unknown) => console.error('native start failed', err)) : Promise.resolve();
+
+if (!isNative() && 'serviceWorker' in navigator && import.meta.env.PROD) {
     void import('virtual:pwa-register').then(({ registerSW }) => {
         const update = registerSW({
             onNeedRefresh() {
@@ -23,18 +24,20 @@ if (isNative()) {
     });
 }
 
-createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-        <PersistQueryClientProvider
-            client={queryClient}
-            persistOptions={persistOptions}
-            // Expenses added while offline are sent once the cache is back.
-            onSuccess={() => void queryClient.resumePausedMutations()}
-        >
-            <AuthProvider>
-                <RouterProvider router={router} />
-                <Toaster position="top-center" richColors closeButton />
-            </AuthProvider>
-        </PersistQueryClientProvider>
-    </StrictMode>
+void ready.then(() =>
+    createRoot(document.getElementById('root')!).render(
+        <StrictMode>
+            <PersistQueryClientProvider
+                client={queryClient}
+                persistOptions={persistOptions}
+                // Expenses added while offline are sent once the cache is back.
+                onSuccess={() => void queryClient.resumePausedMutations()}
+            >
+                <AuthProvider>
+                    <RouterProvider router={router} />
+                    <Toaster position="top-center" richColors closeButton />
+                </AuthProvider>
+            </PersistQueryClientProvider>
+        </StrictMode>
+    )
 );

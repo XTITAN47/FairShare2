@@ -97,6 +97,7 @@ export async function openUpi(url: string) {
 export async function googleIdToken(webClientId: string): Promise<string | null> {
     const { SocialLogin } = await import('@capgo/capacitor-social-login');
     await SocialLogin.initialize({ google: { webClientId, mode: 'online' } });
-    const res = await SocialLogin.login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
+    // No custom scopes: email and profile are the defaults, and extra ones need a modified MainActivity.
+    const res = await SocialLogin.login({ provider: 'google', options: {} });
     return 'idToken' in res.result ? res.result.idToken : null;
 }

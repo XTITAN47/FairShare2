@@ -10,7 +10,7 @@ export type AppRouter = ReturnType<typeof createBrowserRouter>;
 export async function startNative(router: AppRouter) {
     const platform = getPlatform();
     if (platform === 'android') (await import('./android')).start(router);
-    if (platform === 'windows') (await import('./windows')).start();
+    if (platform === 'windows') (await import('./windows')).start(router);
 }
 
 /** Turns an https://…/join/abc link (or fairshare://join/abc) into an in-app path. */
