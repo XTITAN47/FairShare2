@@ -17,6 +17,7 @@ jobs:
     env:
       VITE_API_URL: ${{ vars.VITE_API_URL }}
       VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+      VITE_APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '2.0.0' }}
       APP_LINK_HOST: ${{ vars.APP_LINK_HOST }}
       VERSION_CODE: ${{ github.run_number }}
       VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '2.0.0-dev' }}

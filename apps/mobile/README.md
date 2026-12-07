@@ -18,7 +18,7 @@ Needs Node 24, JDK 21 and the Android SDK (Android Studio installs both).
 
 ```bash
 # from the repo root
-VITE_API_URL=https://api.example.com/api/v1 VITE_GOOGLE_CLIENT_ID=<web client id> npm run sync -w @fairshare/mobile
+VITE_APP_VERSION=2.0.0 VITE_API_URL=https://api.example.com/api/v1 VITE_GOOGLE_CLIENT_ID=<web client id> npm run sync -w @fairshare/mobile
 npm run open -w @fairshare/mobile      # Android Studio, run on a device
 ```
 
@@ -29,7 +29,7 @@ Without them it builds an unsigned debug APK.
 
 ## Server setup
 
-- Add `https://app.fairshare.local` (the app's WebView origin) to the API's `CORS_ORIGINS`.
+- The WebView's origin is `https://localhost`, which the API already allows for native clients.
 - Add the Android OAuth client id to `GOOGLE_CLIENT_IDS` (the ID token's audience is the *web* client id,
   which must already be there).
 - For push, set `FCM_SERVICE_ACCOUNT` on the API to the Firebase service account JSON.

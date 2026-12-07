@@ -23,6 +23,6 @@ CI (`.github/workflows/windows.yml`) builds both installers on every tag and upl
 
 ## Server setup
 
-Add `http://tauri.localhost` (the WebView origin on Windows) to the API's `CORS_ORIGINS`.
+The WebView origin on Windows is `http://tauri.localhost`, which the API already allows for native clients.
 
 Icons are generated from `apps/mobile/assets/logo.png` with `npm run icons -w @fairshare/desktop`.

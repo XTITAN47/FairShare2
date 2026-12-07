@@ -10,10 +10,8 @@ const config: CapacitorConfig = {
         allowMixedContent: false,
         backgroundColor: '#0b1210'
     },
-    server: {
-        androidScheme: 'https',
-        hostname: 'app.fairshare.local'
-    },
+    // Origin https://localhost, which the API's CORS already allows for native apps.
+    server: { androidScheme: 'https' },
     plugins: {
         SplashScreen: { launchShowDuration: 600, backgroundColor: '#0b1210', showSpinner: false },
         PushNotifications: { presentationOptions: ['badge', 'sound', 'alert'] },
