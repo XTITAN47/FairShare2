@@ -160,10 +160,8 @@ export class GroupsService {
             // Only admins see the invite link token.
             inviteToken: canManage(ctx.role) ? group.inviteToken : null,
             me: { memberId: ctx.memberId, role: ctx.role },
-            members: group.members
-                // Former members stay visible while they still have a non-zero balance or history matters.
-                .filter((m) => !m.leftAt || (balances[m.id] ?? 0) !== 0)
-                .map((m) => ({
+            // Everyone who was ever in the group, so old expenses can still show names; apps hide leftAt members.
+            members: group.members.map((m) => ({
                     id: m.id,
                     userId: m.userId,
                     name: m.user?.name ?? m.displayName,
