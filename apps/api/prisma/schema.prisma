@@ -69,35 +69,36 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  sessions       Session[]
-  resetTokens    PasswordResetToken[]
-  memberships    GroupMember[]
-  invites        Invite[]             @relation("InviteUser")
-  sentInvites    Invite[]             @relation("InviteSender")
-  notifications  Notification[]
-  pushEndpoints  PushSubscription[]
-  comments       Comment[]
-  createdGroups  Group[]              @relation("GroupCreator")
+  sessions      Session[]
+  resetTokens   PasswordResetToken[]
+  memberships   GroupMember[]
+  invites       Invite[]             @relation("InviteUser")
+  sentInvites   Invite[]             @relation("InviteSender")
+  notifications Notification[]
+  pushEndpoints PushSubscription[]
+  comments      Comment[]
+  createdGroups Group[]              @relation("GroupCreator")
 }
 
 /// One row per refresh token. Rotation keeps the family; reuse of a revoked
 /// token revokes the whole family (stolen-token detection).
 model Session {
-  id               String    @id @default(cuid())
-  userId           String
-  familyId         String
-  refreshTokenHash String    @unique
-  userAgent        String?
-  ip               String?
-  createdAt        DateTime  @default(now())
-  lastUsedAt       DateTime  @default(now())
-  expiresAt        DateTime
-  revokedAt        DateTime?
+  id                String    @id @default(cuid())
+  userId            String
+  refreshTokenHash  String    @unique
+  /// The token this one replaced; seeing it again means a stolen refresh token.
+  previousTokenHash String?   @unique
+  rotatedAt         DateTime?
+  userAgent         String?
+  ip                String?
+  createdAt         DateTime  @default(now())
+  lastUsedAt        DateTime  @default(now())
+  expiresAt         DateTime
+  revokedAt         DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([familyId])
 }
 
 model OtpCode {
