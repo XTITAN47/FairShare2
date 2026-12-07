@@ -1,5 +1,5 @@
 import { EXPENSE_CATEGORIES, type SplitType } from '@fairshare/shared';
-import { useMutation } from '@tanstack/react-query';
+import { onlineManager, useMutation } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -13,6 +13,7 @@ import { CATEGORIES } from '../features/categories';
 import { draftFromExpense, emptyDraft, evaluate, type ExpenseDraft } from '../features/expense/splitForm';
 import { ApiError, errorMessage } from '../lib/api';
 import { amountInput, money, toDateInput } from '../lib/format';
+import type { CreateExpenseVars } from '../lib/offline';
 import { expenseApi, useExpense, useGroup, useInvalidateGroup } from '../lib/queries';
 
 const SPLITS: { value: SplitType; label: string }[] = [
@@ -63,26 +64,35 @@ function ExpenseForm({
     const realName = (id: string) => group!.members.find((m) => m.id === id)?.name ?? '?';
     const close = () => navigate(`/groups/${groupId}`, { replace: true });
 
-    const save = useMutation({
-        mutationFn: () => {
-            const body = {
-                description: draft.description.trim(),
-                amount: ev.amount!,
-                category: draft.category,
-                date: new Date(`${draft.date}T12:00:00`).toISOString(),
-                notes: draft.notes.trim() || undefined,
-                payers: ev.payers,
-                splitType: draft.splitType,
-                participants: ev.participants
-            };
-            return expenseId ? expenseApi.update(groupId, expenseId, { ...body, version }) : expenseApi.create(groupId, body);
-        },
-        onSuccess: async () => {
-            await invalidate(groupId);
-            toast.success(expenseId ? 'Expense updated' : 'Expense added');
-            close();
-        }
+    const body = () => ({
+        description: draft.description.trim(),
+        amount: ev.amount!,
+        category: draft.category,
+        date: new Date(`${draft.date}T12:00:00`).toISOString(),
+        notes: draft.notes.trim() || undefined,
+        payers: ev.payers,
+        splitType: draft.splitType,
+        participants: ev.participants
     });
+    // New expenses go through a keyed mutation (see lib/offline) so they can wait out a lost connection.
+    const create = useMutation<unknown, Error, CreateExpenseVars>({ mutationKey: ['expense', 'create'] });
+    const update = useMutation({
+        mutationFn: () => expenseApi.update(groupId, expenseId!, { ...body(), version }),
+        onSuccess: () => invalidate(groupId)
+    });
+    const save = expenseId ? update : create;
+
+    function persist() {
+        if (expenseId) {
+            update.mutate(undefined, { onSuccess: () => (toast.success('Expense updated'), close()) });
+        } else if (!onlineManager.isOnline()) {
+            create.mutate({ groupId, body: body() });
+            toast.info("You're offline. The expense will be added when you're back online.");
+            close();
+        } else {
+            create.mutate({ groupId, body: body() }, { onSuccess: () => (toast.success('Expense added'), close()) });
+        }
+    }
 
     const set = (patch: Partial<ExpenseDraft>) => setDraft({ ...draft, ...patch });
     const setRow = (memberId: string, patch: Partial<ExpenseDraft['rows'][number]>) =>
@@ -91,7 +101,7 @@ function ExpenseForm({
     function submit(e: FormEvent) {
         e.preventDefault();
         setShowErrors(true);
-        if (!ev.error) save.mutate();
+        if (!ev.error) persist();
     }
 
     const shareOf = new Map(ev.shares.map((s) => [s.memberId, s.amount]));

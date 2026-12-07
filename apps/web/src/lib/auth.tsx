@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { acceptSession, api, clearSession, onSessionChange, refreshSession, type AuthResponse, type Profile } from './api';
-import { isNative, refreshStore } from './platform';
+import { acceptSession, api, clearSession, getAccessToken, onSessionChange, refreshSession, type AuthResponse, type Profile } from './api';
+import { cachedProfile } from './offline';
+import { beforeSignOut, isNative, refreshStore } from './platform';
 
 interface AuthState {
     user: Profile | null;
@@ -22,8 +23,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     useEffect(() => onSessionChange(setUser), []);
 
     useEffect(() => {
-        // Restore the session from the refresh cookie / stored token.
-        refreshSession().finally(() => setLoading(false));
+        // Restore the session from the refresh cookie / stored token. If the server can't be
+        // reached, open with the cached data of whoever was signed in (a 401 would have wiped it).
+        refreshSession()
+            .then((res) => {
+                if (!res) {
+                    const cached = cachedProfile();
+                    if (cached) setUser(cached);
+                }
+            })
+            .finally(() => setLoading(false));
+        const reconnect = () => {
+            if (!getAccessToken()) void refreshSession();
+        };
+        window.addEventListener('online', reconnect);
+        return () => window.removeEventListener('online', reconnect);
     }, []);
 
     const signIn = useCallback(async (res: AuthResponse) => {
@@ -31,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const signOut = useCallback(async () => {
+        await Promise.all([...beforeSignOut].map((fn) => fn()));
         const token = isNative() ? await refreshStore.get() : undefined;
         await api('/auth/logout', { method: 'POST', body: token ? { refreshToken: token } : {}, auth: false }).catch(() => undefined);
         await clearSession();

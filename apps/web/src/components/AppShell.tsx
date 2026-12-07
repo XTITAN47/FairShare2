@@ -7,6 +7,7 @@ import { useLiveUpdates } from '../lib/live';
 import { useNotifications } from '../lib/queries';
 import { CreateGroupDialog } from '../features/CreateGroupDialog';
 import { NotificationsPanel } from '../features/NotificationsPanel';
+import { OfflineBanner } from './OfflineBanner';
 import { Avatar } from './ui/misc';
 
 const nav = [
@@ -83,6 +84,7 @@ export function AppShell() {
                     </header>
                 )}
 
+                <OfflineBanner />
                 <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-4 pb-28 md:px-8 md:pt-8 md:pb-12">
                     <Outlet context={{ openCreateGroup: () => setCreating(true) }} />
                 </main>

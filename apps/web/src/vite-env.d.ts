@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+/// <reference types="vite-plugin-pwa/client" />
 
 interface ImportMetaEnv {
     /** e.g. https://api.fairshare.app/api/v1 — defaults to http://localhost:4000/api/v1 */
