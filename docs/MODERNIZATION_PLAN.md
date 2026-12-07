@@ -1,6 +1,6 @@
 # FairShare 2.0 — Modernization Plan
 
-Owner: Vimarsh · Status: **EXECUTE (Phase 4)** · Date: 2026-12-07
+Owner: Vimarsh · Status: **EXECUTE (Phase 5)** · Date: 2026-12-07
 Process: **STUDY → PLAN → REQUEST → EXECUTE → TEST → IMPROVE** (repeated per phase)
 
 ---
@@ -172,6 +172,15 @@ Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth
 - **Passwords:** reset link (30 min, single use, 3/hour, same response for unknown emails) signs out every device and proves the email; change password signs out the other devices; Google/phone accounts can set a first password.
 - **Invites now need proof:** an email or phone invite only matches an account that has verified that address.
 - Per-route rate limits on every unauthenticated auth endpoint. 18 new tests (36 API tests in total).
+
+### Phase 4 status: done
+- `apps/api/src/migration/legacy-import.ts` imports v1 users, groups, members, pending invitations and expenses into Postgres in **one transaction**, then reconciles: every group's balances are recomputed the v1 way (from Mongo) and the v2 way (from Postgres) and must match to the paisa.
+- Settled splits become `CONFIRMED` payments and splits waiting for confirmation become `PENDING` ones, so the full history is kept instead of being folded into the expense.
+- Real-world v1 data is handled and every change is listed in the report: float drift (`33.33 × 3 ≠ 100`), duplicate split rows, invalid or duplicate phone numbers, duplicate emails, deleted accounts and members who left (kept as former members), expenses of deleted groups.
+- v1 accounts keep their passwords: bcrypt hashes are accepted once and upgraded to argon2id on the first sign-in. A v1 account whose email already signed up on v2 is attached to that v2 account. Emails stay unverified until confirmed, so invites still need proof.
+- Idempotent (keyed on `legacyId`), safe to re-run before cut-over.
+- Run it: `npm run build -w @fairshare/api`, then `MONGO_URI=… DATABASE_URL=… npm run import:v1 -w @fairshare/api -- --dry-run --report report.json`. Exit code 2 means a balance would change.
+- Tests: `apps/api/test/migration.test.ts` (dry-run writes nothing, every edge case above, balances via the API equal v1, re-run is a no-op).
 
 ## 5. Future roadmap
 
