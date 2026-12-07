@@ -1,4 +1,32 @@
-# Expense Sharing Project
+# FairShare
+
+Split shared expenses with friends and settle up with as few payments as possible.
+
+> FairShare 2.0 is being rebuilt as a TypeScript monorepo. The original MERN app in `client/` and `server/` keeps running until the new stack replaces it. See [docs/MODERNIZATION_PLAN.md](docs/MODERNIZATION_PLAN.md).
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `apps/api` | New API: NestJS + PostgreSQL (Prisma 7) |
+| `packages/shared` | Zod schemas, money helpers and settlement logic shared by API and apps |
+| `client/` | Legacy React web app (deployed today) |
+| `server/` | Legacy Express + MongoDB API (deployed today) |
+
+### Working on the new stack
+
+```bash
+npm install                 # installs apps/* and packages/*
+npm run build --workspace @fairshare/shared
+cd apps/api && cp .env.example .env   # set DATABASE_URL and the JWT secrets
+npx prisma migrate deploy && npm run dev
+```
+
+`npm test`, `npm run lint` and `npm run typecheck` at the root run every workspace. API tests use an in-process Postgres (PGlite), so no database server is needed to run them.
+
+---
+
+## Legacy app (MERN)
 
 A full-stack expense sharing application built with the MERN stack (MongoDB, Express, React, Node.js) that uses graph algorithms to optimize expense settlements.
 

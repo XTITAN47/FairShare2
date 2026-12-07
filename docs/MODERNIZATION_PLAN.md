@@ -146,6 +146,13 @@ Process: **STUDY → PLAN → REQUEST → EXECUTE → TEST → IMPROVE** (repeat
 Tests: `cd server && npm test` (Jest + Supertest + in-memory Mongo replica set), 28 tests.
 Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth rework in Phase 3.
 
+### Phase 1 status: done
+- npm workspaces: `apps/*`, `packages/*`. The legacy `client/` and `server/` stay outside them with their own lockfiles, so current deploys are unaffected (root `vercel.json` now installs only `client/`).
+- `packages/shared`: Zod 4 schemas (auth, groups, expenses, payments), integer-paise money helpers with largest-remainder splitting, settlement (simplified and pairwise), UPI deep links. 23 tests, including randomized ledger checks.
+- `apps/api`: NestJS 12, Prisma 7 (driver adapters: `pg` in production, PGlite in tests), Zod-validated env that refuses unsafe production config, helmet, throttling, pino logs with secrets redacted, JSON error shape `{ code, message }`, `/api/v1/health`.
+- Full Postgres schema and initial migration (users, sessions, OTP, reset tokens, groups, members incl. placeholders, invites, expenses with multiple payers, shares, payments, activity, comments, notifications, push subscriptions).
+- GitHub Actions CI: TypeScript workspaces, legacy server tests, legacy client lint + build.
+
 ## 5. Future roadmap
 
 - **v2.1:** recurring expenses, reminders/nudges, comments, CSV/PDF export, invite links via WhatsApp share.
