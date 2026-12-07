@@ -1,6 +1,6 @@
 # FairShare 2.0 — Modernization Plan
 
-Owner: Vimarsh · Status: **EXECUTE (Phase 7)** · Date: 2026-12-07
+Owner: Vimarsh · Status: **IMPROVE (all phases delivered)** · Date: 2026-12-07
 Process: **STUDY → PLAN → REQUEST → EXECUTE → TEST → IMPROVE** (repeated per phase)
 
 ---
@@ -201,10 +201,28 @@ Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth
 - CI: `android.yml` (APK/AAB, signed when the keystore secret exists) and `windows.yml` (installers) run on tags and attach the builds to the GitHub release; the main CI moved to Node 24.
 - Not verified locally: this machine has no Android SDK or Rust toolchain, so the first device/emulator and Windows install smoke tests happen on the CI artifacts.
 
+### Phase 7 status: done (launch steps are the runbook's)
+- API hardening: optional Sentry error reporting (500s only, no bodies, cookies or tokens), gzip for responses over 1 kB, graceful shutdown on `SIGTERM` with a 65 s keep-alive, `/health` (readiness, 503 when the database is down) and `/health/live` (liveness), configurable database pool and rate limits (general and sign-in), `RELEASE` label in health and error reports.
+- `GET /config`: minimum native app version (old Android/Windows builds show an "update the app" notice) and feature flags from `FEATURES`.
+- Deploy: multi-stage Docker image for the API (runs as `node`, health check built in), `docker-compose.yml` with Postgres and a migrate step, `render.yaml` blueprint (API, static web app with cache headers and SPA rewrite, managed Postgres, migrations as the pre-deploy step).
+- Load test: `load/api.k6.js` ramps to ~200 req/s on the real user path (home, group, add expense, balances) with thresholds p95 < 150 ms for reads and < 250 ms for writes, error rate < 1 %.
+- `docs/OPERATIONS.md`: configuration, deploys and backwards-compatible migrations, alerts, backups with a monthly restore drill, the v1 → v2 cut-over with rehearsal and rollback, incident playbooks.
+- Tests: 46 API, 25 web, 23 shared, all green. Not run here: the k6 test (needs a staging deploy) and the Docker build (no Docker on this machine); both run on the first staging deploy.
+
 ## 5. Future roadmap
 
-- **v2.1:** recurring expenses, reminders/nudges, comments, CSV/PDF export, invite links via WhatsApp share.
-- **v2.2:** multi-currency (FX snapshot per expense), friends/1:1 balances, itemized bill splitting.
-- **v2.3:** receipt OCR (on-device ML Kit / server LLM extraction) → auto-filled expense; smart category suggestions.
-- **v2.4:** insights & budgets (monthly trends, category caps), year-in-review.
-- **v3:** UPI payment confirmation via PSP webhooks, trip mode (shared wallet), bank/SMS import (Android), offline-first CRDT sync, i18n (Hindi first), admin console + abuse reporting.
+**Still open from the v2.0 target list** (section 2), in the order I'd do them:
+- Receipt photos on expenses (the `receiptUrl` column exists; needs signed uploads to object storage).
+- CSV / PDF export of a group.
+- Invite QR code (the invite link is there; the QR is a rendering of it) and WhatsApp share.
+- Email OTP / magic link as a passwordless option next to phone OTP.
+- Itemised bill splitting (split by line item, tax and tip shared pro rata).
+- Web push for the PWA (Android has FCM already).
+- Redis adapter for Socket.io and a shared rate-limit store, needed once the API runs more than one instance.
+
+**Next releases**
+- **v2.1:** recurring expenses, reminders and nudges to settle, edit history on expenses.
+- **v2.2:** multi-currency with an FX snapshot per expense, friends with 1:1 balances outside groups.
+- **v2.3:** receipt OCR (on-device ML Kit / server-side extraction) to pre-fill an expense; category suggestions.
+- **v2.4:** insights and budgets (monthly trends, category caps), year in review.
+- **v3:** UPI payment confirmation through PSP webhooks, trip mode with a shared wallet, bank/SMS import on Android, Hindi and other Indian languages, admin console with abuse reporting, Play Store and Microsoft Store listings.
