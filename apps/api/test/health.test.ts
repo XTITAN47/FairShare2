@@ -39,6 +39,20 @@ describe('app foundation', () => {
         expect(captured).toHaveLength(1);
     });
 
+    it('blocks unknown origins with no CORS headers instead of a server error', async () => {
+        const prod = await createTestApp({ CORS_ORIGINS: 'https://fairshare.example' });
+        try {
+            const blocked = await request(prod.app.getHttpServer()).get('/api/v1/health/live').set('Origin', 'https://evil.example').expect(200);
+            expect(blocked.headers['access-control-allow-origin']).toBeUndefined();
+            const allowed = await request(prod.app.getHttpServer()).get('/api/v1/health/live').set('Origin', 'https://fairshare.example').expect(200);
+            expect(allowed.headers['access-control-allow-origin']).toBe('https://fairshare.example');
+            const localVite = await request(prod.app.getHttpServer()).get('/api/v1/health/live').set('Origin', 'http://localhost:5175').expect(200);
+            expect(localVite.headers['access-control-allow-origin']).toBe('http://localhost:5175');
+        } finally {
+            await prod.app.close();
+        }
+    });
+
     it('sends security headers and JSON 404s', async () => {
         const res = await request(app.getHttpServer()).get('/api/v1/nope').expect(404);
         expect(res.headers['x-content-type-options']).toBe('nosniff');

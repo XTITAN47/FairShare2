@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import { Logger as NestLogger, type INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
@@ -22,13 +22,21 @@ export function configureApp(app: INestApplication, reporter = new ErrorReporter
     // Lists of expenses and activity compress ~5x; small responses are left alone.
     app.use(compression({ threshold: 1024 }));
     app.use(cookieParser());
+    // Native apps (Capacitor/Tauri) and curl send no Origin or their own scheme.
+    const nativeOrigins = ['capacitor://localhost', 'http://localhost', 'https://localhost', 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
+    const localDev = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+    const warned = new Set<string>();
     app.enableCors({
         origin: (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
-            // Native apps (Capacitor/Tauri) and curl send no Origin or their own scheme.
-            const nativeOrigins = ['capacitor://localhost', 'http://localhost', 'https://localhost', 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
             if (!origin || env.CORS_ORIGINS.includes(origin) || nativeOrigins.includes(origin)) return cb(null, true);
-            if (env.NODE_ENV !== 'production' && env.CORS_ORIGINS.length === 0) return cb(null, true);
-            return cb(new Error('Origin not allowed'), false);
+            // Any local port in development (Vite picks another one when 5174 is busy).
+            if (env.NODE_ENV !== 'production' && (env.CORS_ORIGINS.length === 0 || localDev.test(origin))) return cb(null, true);
+            // Not an error: answer without CORS headers and let the browser block it.
+            if (!warned.has(origin) && warned.size < 50) {
+                warned.add(origin);
+                new NestLogger('CORS').warn(`blocked origin ${origin}; add it to CORS_ORIGINS if it is yours`);
+            }
+            return cb(null, false);
         },
         credentials: true
     });
