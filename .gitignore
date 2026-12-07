@@ -21,3 +21,6 @@ dist-ssr/
 local.settings.json
 
 uploads/
+# Local secrets (Neon writes .env.local); examples stay tracked
+.env.*
+!.env.example

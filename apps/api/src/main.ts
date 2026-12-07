@@ -1,14 +1,14 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { existsSync } from 'node:fs';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { ErrorReporter } from './common/error-reporter';
 import { loadEnv } from './config/env';
+import { loadEnvFiles } from './config/load-env-files';
 
 async function bootstrap() {
-    // Local .env for development; real deployments set variables in the environment.
-    if (existsSync('.env')) process.loadEnvFile('.env');
+    // Local .env.local / .env for development; real deployments set variables in the environment.
+    loadEnvFiles();
     const env = loadEnv();
     const reporter = await new ErrorReporter().init(env);
     process.on('unhandledRejection', (reason) => reporter.capture(reason));

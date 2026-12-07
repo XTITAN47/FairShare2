@@ -10,6 +10,7 @@
 import { writeFileSync } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { MongoClient, ObjectId } from 'mongodb';
+import { loadEnvFiles } from '../config/load-env-files';
 import { PrismaClient } from '../generated/prisma/client';
 import { importLegacy, type LegacyData } from './legacy-import';
 
@@ -23,6 +24,7 @@ function plain<T>(doc: unknown): T {
 }
 
 async function main() {
+    loadEnvFiles();
     const args = process.argv.slice(2);
     const dryRun = args.includes('--dry-run');
     const reportIdx = args.indexOf('--report');
