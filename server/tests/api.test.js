@@ -189,7 +189,7 @@ describe('groups, expenses and settlement', () => {
     test('dashboard gets per-group totals in one request', async () => {
         const res = await request(app).get('/api/groups').set(as('bob'));
         expect(res.status).toBe(200);
-        expect(res.body[0].expenseTotals).toEqual({ total: 300, paid: 0, share: 100, count: 1 });
+        expect(res.body[0].expenseTotals).toEqual({ total: 300, paid: 0, share: 100, balance: -100, count: 1 });
     });
 
     test('settlement plan, bulk settle, and leaving on zero balance', async () => {

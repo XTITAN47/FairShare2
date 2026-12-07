@@ -26,8 +26,8 @@ const MemberList = ({
                         <div className="member-financials">
                             <span>Paid ₹{(memberTotals[String(member.user)]?.paid || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
                             <span>Share ₹{(memberTotals[String(member.user)]?.share || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                            <strong className={(memberTotals[String(member.user)]?.paid || 0) - (memberTotals[String(member.user)]?.share || 0) >= 0 ? 'positive' : 'negative'}>
-                                Balance ₹{((memberTotals[String(member.user)]?.paid || 0) - (memberTotals[String(member.user)]?.share || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                            <strong className={(memberTotals[String(member.user)]?.balance || 0) >= 0 ? 'positive' : 'negative'}>
+                                Balance ₹{(memberTotals[String(member.user)]?.balance || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </strong>
                         </div>
                         {member.user === group.createdBy && <span className="owner-badge">Group Owner</span>}

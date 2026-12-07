@@ -91,6 +91,41 @@ exports.getUserGroups = async (req, res) => {
                                 in: '$$this.amount'
                             }
                         }
+                    },
+                    // Still outstanding: others' unsettled shares of what I paid,
+                    // minus my unsettled share of what others paid.
+                    outstanding: {
+                        $cond: [
+                            { $eq: ['$paidBy.user', userId] },
+                            {
+                                $sum: {
+                                    $map: {
+                                        input: {
+                                            $filter: {
+                                                input: '$splitAmong',
+                                                cond: { $and: [{ $ne: ['$$this.user', userId] }, { $ne: ['$$this.settled', true] }] }
+                                            }
+                                        },
+                                        in: '$$this.amount'
+                                    }
+                                }
+                            },
+                            {
+                                $multiply: [-1, {
+                                    $sum: {
+                                        $map: {
+                                            input: {
+                                                $filter: {
+                                                    input: '$splitAmong',
+                                                    cond: { $and: [{ $eq: ['$$this.user', userId] }, { $ne: ['$$this.settled', true] }] }
+                                                }
+                                            },
+                                            in: '$$this.amount'
+                                        }
+                                    }
+                                }]
+                            }
+                        ]
                     }
                 }
             },
@@ -100,6 +135,7 @@ exports.getUserGroups = async (req, res) => {
                     total: { $sum: '$amount' },
                     paid: { $sum: '$paid' },
                     share: { $sum: '$share' },
+                    outstanding: { $sum: '$outstanding' },
                     expenseCount: { $sum: 1 }
                 }
             }
@@ -115,6 +151,7 @@ exports.getUserGroups = async (req, res) => {
                     total: t ? t.total : 0,
                     paid: t ? t.paid : 0,
                     share: t ? t.share : 0,
+                    balance: t ? Math.round(t.outstanding * 100) / 100 : 0,
                     count: t ? t.expenseCount : 0
                 }
             };

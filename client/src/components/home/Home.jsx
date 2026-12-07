@@ -10,7 +10,7 @@ import "./Home.css";
 const Home = () => {
     const { user, socket } = useContext(AuthContext);
     const [groups, setGroups] = useState([]);
-    const [summary, setSummary] = useState({ total: 0, share: 0, paid: 0 });
+    const [summary, setSummary] = useState({ total: 0, share: 0, paid: 0, owe: 0, owed: 0 });
     const [invitations, setInvitations] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -25,15 +25,18 @@ const Home = () => {
         const groupsRes = await axios.get("/groups");
         const enrichedGroups = groupsRes.data.map((group) => ({
             ...group,
-            expenseTotals: group.expenseTotals || { total: 0, share: 0, paid: 0 }
+            expenseTotals: group.expenseTotals || { total: 0, share: 0, paid: 0, balance: 0 }
         }));
 
         setGroups(enrichedGroups);
         setSummary(enrichedGroups.reduce((accumulator, group) => ({
             total: accumulator.total + group.expenseTotals.total,
             share: accumulator.share + group.expenseTotals.share,
-            paid: accumulator.paid + group.expenseTotals.paid
-        }), { total: 0, share: 0, paid: 0 }));
+            paid: accumulator.paid + group.expenseTotals.paid,
+            // Per-group outstanding balances: owing in one group isn't offset by another.
+            owe: accumulator.owe + Math.max(-(group.expenseTotals.balance || 0), 0),
+            owed: accumulator.owed + Math.max(group.expenseTotals.balance || 0, 0)
+        }), { total: 0, share: 0, paid: 0, owe: 0, owed: 0 }));
     }, []);
 
     // Fetch user's groups and invitations
@@ -174,11 +177,11 @@ const Home = () => {
             <div className="dashboard-summary" aria-label="Expense summary">
                 <div className="summary-card">
                     <span>You owe</span>
-                    <strong>₹{Math.max(summary.share - summary.paid, 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
+                    <strong>₹{summary.owe.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
                 </div>
                 <div className="summary-card summary-card-accent">
                     <span>You're owed</span>
-                    <strong>₹{Math.max(summary.paid - summary.share, 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
+                    <strong>₹{summary.owed.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
                 </div>
                 <div className="summary-card summary-card-amber">
                     <span>Spent this month</span>
@@ -312,7 +315,7 @@ const Home = () => {
                                         <h2>{group.name}</h2>
                                         <span className="group-members">{group.members.length} members</span>
                                     </div>
-                                    <p className="group-balance">You owe ₹{Math.max((group.expenseTotals?.share || 0) - (group.expenseTotals?.paid || 0), 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</p>
+                                    <p className="group-balance">{(group.expenseTotals?.balance || 0) > 0 ? "You're owed" : "You owe"} ₹{Math.abs(group.expenseTotals?.balance || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</p>
                                     <div className="group-expenses">
                                         <span>Expenses tracked</span>
                                         <strong>₹{(group.expenseTotals?.total || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>

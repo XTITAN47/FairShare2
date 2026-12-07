@@ -27,17 +27,27 @@ const GroupDetail = () => {
     const [qrModalOpen, setQrModalOpen] = useState(false);
     const [selectedUser, setSelectedUser] = useState(null);
     const memberTotals = useMemo(() => {
+        // paid/share are lifetime totals; balance is what is still outstanding
+        // (unsettled shares only, in paise), matching the server's settlement plan.
         const totals = {};
+        const entry = (memberId) => {
+            totals[memberId] = totals[memberId] || { paid: 0, share: 0, balancePaise: 0 };
+            return totals[memberId];
+        };
         expenses.forEach((expense) => {
             const payerId = String(expense.paidBy.user);
-            totals[payerId] = totals[payerId] || { paid: 0, share: 0 };
-            totals[payerId].paid += Number(expense.amount || 0);
+            entry(payerId).paid += Number(expense.amount || 0);
             expense.splitAmong.forEach((split) => {
                 const memberId = String(split.user);
-                totals[memberId] = totals[memberId] || { paid: 0, share: 0 };
-                totals[memberId].share += Number(split.amount || 0);
+                entry(memberId).share += Number(split.amount || 0);
+                if (memberId !== payerId && !split.settled) {
+                    const paise = Math.round(Number(split.amount || 0) * 100);
+                    entry(memberId).balancePaise -= paise;
+                    entry(payerId).balancePaise += paise;
+                }
             });
         });
+        Object.values(totals).forEach((t) => { t.balance = t.balancePaise / 100; });
         return totals;
     }, [expenses]);
 
