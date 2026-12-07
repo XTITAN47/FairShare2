@@ -37,6 +37,11 @@ const ExpenseSchema = new mongoose.Schema({
         ref: 'Group',
         required: true
     },
+    // Who recorded the expense (may differ from the payer). Missing on older rows.
+    createdBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User'
+    },
     date: {
         type: Date,
         default: Date.now
@@ -46,5 +51,7 @@ const ExpenseSchema = new mongoose.Schema({
         default: 'Other'
     }
 });
+
+ExpenseSchema.index({ group: 1, date: -1 });
 
 module.exports = mongoose.model('Expense', ExpenseSchema); 

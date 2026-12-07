@@ -136,69 +136,87 @@ function simplifyCycle(graph, cycle) {
     }
 }
 
+const toPaise = (amount) => Math.round(Number(amount || 0) * 100);
+
 /**
- * Finds the optimal settlement plan using a greedy approach
- * Time Complexity: O(n log n) where n is the number of users
- * @param {Object} graph - Simplified debt graph
- * @returns {Array} - List of transactions for settlement
+ * Net balance per user from unsettled splits, in paise (integers).
+ * Positive = user is owed money, negative = user owes money.
+ * Time Complexity: O(total splits)
+ * @param {Array} expenses
+ * @returns {Object} userId -> paise
  */
-function findOptimalSettlementPlan(graph) {
-    // Calculate net balances for each user
+function computeNetBalances(expenses) {
     const balances = {};
+    expenses.forEach(expense => {
+        const paidBy = expense.paidBy.user.toString();
+        expense.splitAmong.forEach(split => {
+            const user = split.user.toString();
+            if (user === paidBy || split.settled) return;
+            const paise = toPaise(split.amount);
+            balances[user] = (balances[user] || 0) - paise;
+            balances[paidBy] = (balances[paidBy] || 0) + paise;
+        });
+    });
+    return balances;
+}
 
-    for (const from in graph) {
-        if (!balances[from]) balances[from] = 0;
-
-        for (const to in graph[from]) {
-            if (!balances[to]) balances[to] = 0;
-
-            balances[from] -= graph[from][to];
-            balances[to] += graph[from][to];
-        }
-    }
-
-    // Separate users into creditors and debtors
+/**
+ * Greedy settlement on net balances: repeatedly match the largest creditor with
+ * the largest debtor. Produces at most (n - 1) transfers. Works in integer paise
+ * so amounts never drift.
+ * Time Complexity: O(n log n) where n is the number of users
+ * @param {Object} balances - userId -> paise
+ * @returns {Array} [{ from, to, amount }] with amount in rupees
+ */
+function settleBalances(balances) {
     const creditors = [];
     const debtors = [];
 
     for (const user in balances) {
-        if (balances[user] > 0) {
-            creditors.push({ user, amount: balances[user] });
-        } else if (balances[user] < 0) {
-            debtors.push({ user, amount: -balances[user] });
-        }
+        if (balances[user] > 0) creditors.push({ user, amount: balances[user] });
+        else if (balances[user] < 0) debtors.push({ user, amount: -balances[user] });
     }
 
-    // Sort by amount (descending)
     creditors.sort((a, b) => b.amount - a.amount);
     debtors.sort((a, b) => b.amount - a.amount);
 
-    // Generate settlement plan
     const settlements = [];
     let i = 0, j = 0;
 
     while (i < creditors.length && j < debtors.length) {
         const creditor = creditors[i];
         const debtor = debtors[j];
-
         const amount = Math.min(creditor.amount, debtor.amount);
 
         if (amount > 0) {
-            settlements.push({
-                from: debtor.user,
-                to: creditor.user,
-                amount
-            });
+            settlements.push({ from: debtor.user, to: creditor.user, amount: amount / 100 });
         }
 
         creditor.amount -= amount;
         debtor.amount -= amount;
 
-        if (creditor.amount <= 0.001) i++;
-        if (debtor.amount <= 0.001) j++;
+        if (creditor.amount === 0) i++;
+        if (debtor.amount === 0) j++;
     }
 
     return settlements;
+}
+
+/**
+ * Finds the settlement plan for a debt graph (kept for the graph view / API compatibility).
+ * @param {Object} graph - Adjacency list of debts in rupees
+ * @returns {Array} - List of transactions for settlement
+ */
+function findOptimalSettlementPlan(graph) {
+    const balances = {};
+    for (const from in graph) {
+        for (const to in graph[from]) {
+            const paise = toPaise(graph[from][to]);
+            balances[from] = (balances[from] || 0) - paise;
+            balances[to] = (balances[to] || 0) + paise;
+        }
+    }
+    return settleBalances(balances);
 }
 
 /**
@@ -240,8 +258,11 @@ function analyzeExpenseDistribution(expenses) {
 }
 
 module.exports = {
+    toPaise,
     buildDebtGraph,
     simplifyTransactions,
+    computeNetBalances,
+    settleBalances,
     findOptimalSettlementPlan,
     analyzeExpenseDistribution
-}; 
+};
