@@ -28,6 +28,8 @@ const envSchema = z
         EMAIL_PROVIDER: z.enum(['console', 'resend']).default('console'),
         RESEND_API_KEY: z.string().optional(),
         EMAIL_FROM: z.string().default('FairShare <no-reply@example.com>'),
+        /** Firebase service account JSON (raw or base64) for Android push. Optional. */
+        FCM_SERVICE_ACCOUNT: z.string().optional(),
         LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional()
     })
     .superRefine((env, ctx) => {

@@ -7,6 +7,7 @@ import { GroupsController, InvitesController } from './groups/groups.controller'
 import { GroupsService } from './groups/groups.service';
 import { NotificationsController } from './notifications/notifications.controller';
 import { NotificationsService } from './notifications/notifications.service';
+import { PushService } from './notifications/push.service';
 import { PaymentsController } from './payments/payments.controller';
 import { PaymentsService } from './payments/payments.service';
 import { RealtimeGateway } from './realtime/realtime.gateway';
@@ -19,6 +20,7 @@ import { UsersController } from './users/users.controller';
         RealtimeGateway,
         ActivityService,
         NotificationsService,
+        PushService,
         BalancesService,
         GroupsService,
         ExpensesService,
