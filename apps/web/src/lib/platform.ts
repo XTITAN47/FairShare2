@@ -45,3 +45,6 @@ export const refreshStore = {
         store = custom;
     }
 };
+
+/** Run (and awaited) by signOut before the session ends, e.g. to unregister push. */
+export const beforeSignOut = new Set<() => Promise<void>>();
