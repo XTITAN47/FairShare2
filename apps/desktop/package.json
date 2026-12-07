@@ -1,0 +1,14 @@
+{
+  "name": "@fairshare/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FairShare for Windows: the web app in a Tauri shell",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon ../mobile/assets/logo.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}
