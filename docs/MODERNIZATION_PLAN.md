@@ -1,6 +1,6 @@
 # FairShare 2.0 — Modernization Plan
 
-Owner: Vimarsh · Status: **EXECUTE (Phase 6)** · Date: 2026-12-07
+Owner: Vimarsh · Status: **EXECUTE (Phase 7)** · Date: 2026-12-07
 Process: **STUDY → PLAN → REQUEST → EXECUTE → TEST → IMPROVE** (repeated per phase)
 
 ---
@@ -191,6 +191,15 @@ Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth
 - Performance: routes past the first screen are lazy; zod stays out of the first load; vendor code is split into long-lived chunks (app code is ~11 kB gzip).
 - Local development needs no database install: `DATABASE_URL=pglite:./.data/dev` runs an embedded Postgres and applies migrations on start (refused in production).
 - Tests: 22 web tests (split maths, amount parsing, login and phone-OTP flows) plus a manual run in the browser: register → create group → two friends join by link (live member update) → % split expense → pending UPI payment arrives as a live toast → confirm → balances and history update.
+
+### Phase 6 status: done (native builds run in CI)
+- PWA: web manifest with maskable icons and an Activity shortcut, Workbox service worker that precaches the app shell only (API data never sits in the SW cache), "new version ready, reload" prompt. Not registered inside the native shells.
+- Offline: the TanStack Query cache is persisted to `localStorage` for 7 days, so the app opens instantly and is browsable without a connection; when the server can't be reached at start-up it opens with the cached profile. New expenses added offline wait in a persisted mutation queue and are sent on reconnect; an offline banner shows the queue. Signing out, or a different person signing in, wipes the cache.
+- `apps/mobile` (Capacitor 9, Android): refresh token in the Android Keystore, native Google account picker, FCM push (tapping one opens the group), `fairshare://` and verified `https://…/join/` links, `upi://` handed to the installed UPI app (with the Android 11 `<queries>` declaration), back button closes sheets first, status bar follows the theme, generated icons and splash. Release signing and `google-services.json` come from CI secrets only.
+- `apps/desktop` (Tauri 2, Windows): NSIS and MSI installers (~10 MB, WebView2), refresh token in Windows Credential Manager via the `keyring` crate, `fairshare://` links with single-instance hand-off, strict CSP. Google sign-in is hidden there because Google blocks embedded browsers.
+- API: `POST/DELETE /notifications/devices` registers push tokens; every in-app notification is also sent through FCM HTTP v1 when `FCM_SERVICE_ACCOUNT` is set (tokens FCM reports as gone are deleted). 4 new tests.
+- CI: `android.yml` (APK/AAB, signed when the keystore secret exists) and `windows.yml` (installers) run on tags and attach the builds to the GitHub release; the main CI moved to Node 24.
+- Not verified locally: this machine has no Android SDK or Rust toolchain, so the first device/emulator and Windows install smoke tests happen on the CI artifacts.
 
 ## 5. Future roadmap
 
