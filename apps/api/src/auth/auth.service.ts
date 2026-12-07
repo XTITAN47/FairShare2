@@ -2,6 +2,7 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { ChangePasswordInput, LoginInput, PhoneOtpVerifyInput, RegisterInput } from '@fairshare/shared';
 import * as argon2 from 'argon2';
+import bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { badRequest, conflict, unauthorized } from '../common/errors';
 import { ENV, Env } from '../config/env';
@@ -39,6 +40,12 @@ export class AuthService implements OnModuleInit {
         return argon2.hash(password, HASH_OPTIONS);
     }
 
+    /** Accounts imported from v1 still carry bcrypt hashes until their next sign-in. */
+    private verifyPassword(hash: string, password: string) {
+        if (isBcrypt(hash)) return bcrypt.compare(password, hash).catch(() => false);
+        return argon2.verify(hash, password).catch(() => false);
+    }
+
     // ---- email + password ----
 
     async register(input: RegisterInput, meta: ClientMeta) {
@@ -58,11 +65,11 @@ export class AuthService implements OnModuleInit {
 
     async login(input: LoginInput, meta: ClientMeta) {
         const user = await this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true, passwordHash: true } });
-        const ok = await argon2.verify(user?.passwordHash ?? this.dummyHash, input.password).catch(() => false);
+        const ok = await this.verifyPassword(user?.passwordHash ?? this.dummyHash, input.password);
         if (!user || !user.passwordHash || !ok) {
             throw unauthorized(user && !user.passwordHash ? 'This account uses Google or phone sign-in' : 'Wrong email or password');
         }
-        if (argon2.needsRehash(user.passwordHash, HASH_OPTIONS)) {
+        if (isBcrypt(user.passwordHash) || argon2.needsRehash(user.passwordHash, HASH_OPTIONS)) {
             await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await this.hashPassword(input.password) } });
         }
         return this.sessions.start(user.id, meta);
@@ -208,7 +215,7 @@ export class AuthService implements OnModuleInit {
     async changePassword(userId: string, sessionId: string, input: ChangePasswordInput) {
         const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } });
         if (user.passwordHash) {
-            const ok = input.currentPassword ? await argon2.verify(user.passwordHash, input.currentPassword).catch(() => false) : false;
+            const ok = input.currentPassword ? await this.verifyPassword(user.passwordHash, input.currentPassword) : false;
             if (!ok) throw badRequest('WRONG_PASSWORD', 'Your current password is not right');
         }
         await this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await this.hashPassword(input.newPassword) } });
@@ -216,6 +223,8 @@ export class AuthService implements OnModuleInit {
         return { signedOutDevices: signedOut };
     }
 }
+
+const isBcrypt = (hash: string) => /^\$2[aby]\$/.test(hash);
 
 function escapeHtml(s: string) {
     return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
