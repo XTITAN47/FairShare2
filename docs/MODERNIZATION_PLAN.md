@@ -1,6 +1,6 @@
 # FairShare 2.0 — Modernization Plan
 
-Owner: Vimarsh · Status: **EXECUTE (Phase 3)** · Date: 2026-12-07
+Owner: Vimarsh · Status: **EXECUTE (Phase 4)** · Date: 2026-12-07
 Process: **STUDY → PLAN → REQUEST → EXECUTE → TEST → IMPROVE** (repeated per phase)
 
 ---
@@ -163,6 +163,15 @@ Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth
 - **Realtime:** socket.io with JWT handshake; the server joins `user:` and `group:` rooms and emits only after a successful write.
 - **Activity feed and notifications** stored in Postgres (unread count, mark read); `GET /me/summary` gives the home screen in one request.
 - Tests: `apps/api/test/ledger.test.ts` drives the whole flow against an in-process Postgres (PGlite) including sockets: 18 API tests.
+
+### Phase 3 status: done
+- **Email + password:** argon2id (19 MiB, t=2), constant-time login (unknown emails are checked against a dummy hash), transparent rehash when parameters change, verification email (signed link, bound to the current address).
+- **Google sign-in:** ID token verified against `GOOGLE_CLIENT_IDS` (web + Android client ids). Links to an existing account by email; if that email was never verified, the squatter's password and sessions are wiped first (pre-account-takeover).
+- **Phone OTP:** 6-digit codes, HMAC-stored, 10 min expiry, 30 s resend cooldown, 5 codes/hour, 5 wrong tries per code; providers `console` / `msg91` / `twilio`. New numbers are asked for a name without burning the code. Signed-in users can add a verified phone, and an unverified number typed at sign-up goes to whoever proves they own it.
+- **Sessions:** 15-minute access JWT + 30-day opaque refresh token, one row per device. The token rotates on every refresh (compare-and-swap); replaying an old token within 20 s is reported as a race, later it revokes the device. Browsers get an `httpOnly` cookie scoped to `/api/v1/auth`; the Android/Windows apps send `X-FairShare-Client` and keep the token in secure storage. Device list, sign out one / all.
+- **Passwords:** reset link (30 min, single use, 3/hour, same response for unknown emails) signs out every device and proves the email; change password signs out the other devices; Google/phone accounts can set a first password.
+- **Invites now need proof:** an email or phone invite only matches an account that has verified that address.
+- Per-route rate limits on every unauthenticated auth endpoint. 18 new tests (36 API tests in total).
 
 ## 5. Future roadmap
 

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { PrismaPGlite } from 'pglite-prisma-adapter';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
@@ -32,12 +32,15 @@ export async function createTestDb(): Promise<PGlite> {
     return db;
 }
 
-export async function createTestApp(envOverrides: Record<string, string> = {}): Promise<{ app: INestApplication; db: PGlite }> {
+export async function createTestApp(
+    envOverrides: Record<string, string> = {},
+    customize: (builder: TestingModuleBuilder) => TestingModuleBuilder = (b) => b
+): Promise<{ app: INestApplication; db: PGlite }> {
     const db = await createTestDb();
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule.register(testEnv(envOverrides))] })
+    const builder = Test.createTestingModule({ imports: [AppModule.register(testEnv(envOverrides))] })
         .overrideProvider(PRISMA_ADAPTER)
-        .useValue(new PrismaPGlite(db))
-        .compile();
+        .useValue(new PrismaPGlite(db));
+    const moduleRef = await customize(builder).compile();
 
     const app = moduleRef.createNestApplication({ bufferLogs: true });
     configureApp(app);
