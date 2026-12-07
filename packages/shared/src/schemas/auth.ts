@@ -36,15 +36,28 @@ export type PhoneOtpVerifyInput = z.infer<typeof phoneOtpVerifySchema>;
 export const passwordResetRequestSchema = z.object({
     email: emailSchema
 });
+export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 
 export const passwordResetSchema = z.object({
     token: z.string().min(20),
     password: passwordSchema
 });
+export type PasswordResetInput = z.infer<typeof passwordResetSchema>;
 
 export const changePasswordSchema = z.object({
-    currentPassword: z.string().min(1).max(128),
+    /** Not needed when the account has no password yet (Google or phone sign-up). */
+    currentPassword: z.string().max(128).optional(),
     newPassword: passwordSchema
+});
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+export const verifyEmailSchema = z.object({
+    token: z.string().min(20).max(2000)
+});
+
+export const refreshSchema = z.object({
+    /** Native apps send it here; browsers rely on the httpOnly cookie. */
+    refreshToken: z.string().min(20).max(200).optional()
 });
 
 export const updateProfileSchema = z.object({

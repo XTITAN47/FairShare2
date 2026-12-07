@@ -2,10 +2,12 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config/config.module';
 import { Env, loadEnv } from './config/env';
 import { FeaturesModule } from './features.module';
 import { HealthController } from './health/health.controller';
+import { MessagingModule } from './messaging/messaging';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({})
@@ -26,10 +28,14 @@ export class AppModule {
                         autoLogging: { ignore: (req) => req.url === '/api/v1/health' }
                     }
                 }),
-                ThrottlerModule.forRoot([
-                    { name: 'default', ttl: 60_000, limit: isTest ? 10_000 : 300 }
-                ]),
+                ThrottlerModule.forRoot({
+                    throttlers: [{ name: 'default', ttl: 60_000, limit: 300 }],
+                    // Tests sign in far more often than a person would.
+                    skipIf: () => isTest
+                }),
                 PrismaModule,
+                MessagingModule,
+                AuthModule,
                 FeaturesModule
             ],
             controllers: [HealthController],

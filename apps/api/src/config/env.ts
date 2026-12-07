@@ -16,6 +16,8 @@ const envSchema = z
         JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
         ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().default(15 * 60),
         REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().default(30),
+        /** 'none' when the web app and the API live on different sites (needs HTTPS). */
+        AUTH_COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
         GOOGLE_CLIENT_IDS: list,
         SMS_PROVIDER: z.enum(['console', 'msg91', 'twilio']).default('console'),
         MSG91_AUTH_KEY: z.string().optional(),
