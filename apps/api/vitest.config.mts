@@ -9,6 +9,9 @@ export default defineConfig({
         testTimeout: 30000,
         hookTimeout: 60000,
         pool: 'forks',
-        fileParallelism: false
+        fileParallelism: false,
+        maxWorkers: 1,
+        // One reused process: each PGlite heap is large and this keeps peak memory to a single instance.
+        isolate: false
     }
 });

@@ -1,6 +1,6 @@
 # FairShare 2.0 — Modernization Plan
 
-Owner: Vimarsh · Status: **PLAN → awaiting REQUEST approval** · Date: 2026-12-07
+Owner: Vimarsh · Status: **EXECUTE (Phase 3)** · Date: 2026-12-07
 Process: **STUDY → PLAN → REQUEST → EXECUTE → TEST → IMPROVE** (repeated per phase)
 
 ---
@@ -152,6 +152,17 @@ Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth
 - `apps/api`: NestJS 12, Prisma 7 (driver adapters: `pg` in production, PGlite in tests), Zod-validated env that refuses unsafe production config, helmet, throttling, pino logs with secrets redacted, JSON error shape `{ code, message }`, `/api/v1/health`.
 - Full Postgres schema and initial migration (users, sessions, OTP, reset tokens, groups, members incl. placeholders, invites, expenses with multiple payers, shares, payments, activity, comments, notifications, push subscriptions).
 - GitHub Actions CI: TypeScript workspaces, legacy server tests, legacy client lint + build.
+
+### Phase 2 status: done
+- REST API under `/api/v1`, every route behind an access-token guard (`@Public()` opts out). Non-members get 404, not 403, so group ids can't be probed.
+- **Groups:** create, rename, archive, simplify on/off, delete (owner only, all balances zero), roles (owner / admin / member), transfer ownership, leave/remove only at zero net balance.
+- **Invites:** by email or phone, including people who haven't signed up yet (they see the invite when they register), a shareable join link with reset, and **placeholder members** ("Carol, no app yet") that the real person can claim on joining, keeping their history.
+- **Expenses:** multiple payers; equal / exact / percent / shares splits resolved in paise; optimistic locking (`version`, 409 `STALE_VERSION`); soft delete + restore; search and category filter with cursor pagination; comments.
+- **Payments ledger** (bug 6): a repayment is its own record, `PENDING` until the receiver confirms (or `CONFIRMED` straight away when the receiver records it, the receiver is a placeholder, or an admin records it). Confirm / reject / cancel are race-safe. Expenses are never mutated to mark them "settled".
+- **Balances:** four `groupBy` queries per group, no per-expense loops; settlement plan simplified (≤ n−1 transfers) or pairwise.
+- **Realtime:** socket.io with JWT handshake; the server joins `user:` and `group:` rooms and emits only after a successful write.
+- **Activity feed and notifications** stored in Postgres (unread count, mark read); `GET /me/summary` gives the home screen in one request.
+- Tests: `apps/api/test/ledger.test.ts` drives the whole flow against an in-process Postgres (PGlite) including sockets: 18 API tests.
 
 ## 5. Future roadmap
 

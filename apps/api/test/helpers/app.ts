@@ -42,5 +42,12 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
     const app = moduleRef.createNestApplication({ bufferLogs: true });
     configureApp(app);
     await app.init();
+
+    // PGlite holds a large WebAssembly heap; free it as soon as the suite is done.
+    const close = app.close.bind(app);
+    app.close = async () => {
+        await close();
+        await db.close();
+    };
     return { app, db };
 }
