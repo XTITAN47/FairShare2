@@ -1,0 +1,41 @@
+# Production-like local stack: Postgres + the API image.
+#   docker compose up --build
+# then point apps/web at http://localhost:4000/api/v1 (npm run dev -w @fairshare/web).
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: fairshare
+      POSTGRES_PASSWORD: fairshare
+      POSTGRES_DB: fairshare
+    ports: ['5432:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U fairshare']
+      interval: 5s
+      retries: 10
+
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    command: npx prisma migrate deploy
+    environment:
+      DATABASE_URL: postgresql://fairshare:fairshare@db:5432/fairshare
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    ports: ['4000:4000']
+    environment:
+      # Not production: console SMS/email print codes to the log.
+      NODE_ENV: development
+      DATABASE_URL: postgresql://fairshare:fairshare@db:5432/fairshare
+      JWT_ACCESS_SECRET: local-access-secret-change-me-0000000000
+      JWT_REFRESH_SECRET: local-refresh-secret-change-me-000000000
+      APP_URL: http://localhost:5174
+      CORS_ORIGINS: http://localhost:5174
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
