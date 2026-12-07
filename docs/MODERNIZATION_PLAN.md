@@ -1,0 +1,155 @@
+# FairShare 2.0 — Modernization Plan
+
+Owner: Vimarsh · Status: **PLAN → awaiting REQUEST approval** · Date: 2026-12-07
+Process: **STUDY → PLAN → REQUEST → EXECUTE → TEST → IMPROVE** (repeated per phase)
+
+---
+
+## 1. STUDY — What the app does today
+
+**Stack:** React 19 + Vite SPA (Vercel) · Express 4 + Mongoose 7 + Socket.io (single Node process) · MongoDB · Cloudinary (QR images) · JWT in `localStorage` via `x-auth-token`.
+
+| Area | Current functionality |
+|---|---|
+| Auth | Register (name/email/phone/password), login by email *or* phone, 24h JWT, change password, edit name, admin seed script |
+| Groups | Create, list, view, delete (owner), leave (non-owner), remove member (owner); invite by email/phone → accept/reject |
+| Expenses | Add (equal / percentage / custom split, category), list, delete (payer only) |
+| Settlement | Net-balance greedy plan + D3 debt graph; per-expense two-step settle: request → confirm/reject/cancel |
+| Analytics | Totals by payer and by category (Recharts) |
+| Payments | Upload/delete a payment QR image (Cloudinary); view a member's QR |
+| Realtime | Socket.io rooms per group + 10–30 s polling fallback on every screen |
+
+### 1.1 Defects found (ranked)
+
+**Security (fix first)**
+1. `POST /groups/:id/invitations` never checks the caller is a member → anyone logged in can invite people into any group.
+2. `GET /api/users` returns **every user's** name, email, phone to any logged-in user; `GET /users/:id` returns any user's groups and invitations.
+3. Sockets are unauthenticated and the **server re-broadcasts whatever clients emit**. `invitation_sent`, `group_deleted`, `member_added` go to *every* connected user → data leak + spoofable events.
+4. JWT kept in `localStorage` (XSS-stealable), 24h, no refresh, no revocation, no rate limit on login, no `helmet`, so brute-forcing passwords is easy.
+5. Request bodies aren't checked against a schema; a missing `splitAmong` crashes into a 500.
+
+**Business-logic bugs**
+6. **Settlement model is split-brained.** The plan says "A pays C ₹X" (simplified across expenses), but the only way to record a payment is per-expense-split. Users can't actually follow the plan they're shown. You need a real `Payment` ledger.
+7. `addExpense` does not verify: amount > 0, splits sum to amount, split users are group members, no duplicate users. Payer is always the caller (can't log "Rahul paid").
+8. Money stored as JS floats → rounding drift (`33.33 × 3 ≠ 100`).
+9. Leave/remove blocks on "any unsettled split" instead of **net balance ≠ 0**, so a user whose debts cancel out is stuck.
+10. Deleting an expense after partial settlement silently erases payment history. There's no edit and no audit trail.
+11. `simplifyTransactions` (DFS cycle removal) does nothing to the output, because the greedy step only uses net balances, which cycles don't change. Analysis returns `NaN%` when the total is 0.
+12. Client login enforces min 6 chars, server 8.
+
+**Performance / request management**
+13. Dashboard N+1: `GET /groups` then one `GET /expenses/group/:id` **per group**.
+14. `GET /groups/:id` populates *all* expenses, and GroupDetail *also* calls `/expenses/group/:id` → the same data is downloaded twice, then re-fetched **every 10 s** on top of socket events.
+15. `Group.expenses` is an unbounded array (Mongo anti-pattern); no index on `Expense.group`; balances recomputed from every expense on every request.
+16. Transactions need a replica set (fine on Atlas, breaks local Mongo); `dns.setServers` overrides DNS process-wide.
+17. Free-tier cold starts + Vercel can't host websockets → the multi-second delays you see on first login.
+
+**UI / platform**
+18. 5 600+ lines of CSS across 20 files with overrides; `GroupDetail.jsx` is 910 lines with inline settle handlers duplicated 4×.
+19. No PWA manifest/service worker, no offline support, no native shell for Android/Windows, no dark mode, no i18n/a11y pass.
+
+---
+
+## 2. What a good expense-sharing app should provide (target feature set)
+
+**Core (v2.0 must-have)**
+- Accounts: email+password **and** Google sign-in, email OTP / magic link, password reset, sessions list + logout everywhere.
+- Groups: roles (owner/admin/member), invite **link/QR code** + email, non-registered placeholder members ("Mom") claimable later, archive group, group currency.
+- Expenses: any payer (or multiple payers), splits = equal / exact / percentage / **shares**, itemized bills, notes, receipt photo, date, category, **edit with history**, soft-delete + undo.
+- Balances: per-group and cross-group "you owe / you are owed" computed from a ledger, in integer minor units.
+- Settle up: record payment (full/partial) against a person, not an expense; UPI deep link + QR; payee confirms; simplify-debts toggle per group.
+- Activity feed + in-app & push notifications; comments on expenses.
+- Search/filter, CSV/PDF export, dark mode, responsive + installable on Android and Windows, offline add-expense with sync.
+
+**Next (v2.x)**: recurring expenses, multi-currency with FX snapshot, friends (1-to-1 non-group balances), monthly spend insights/budgets, reminders, receipt OCR.
+
+---
+
+## 3. PLAN — Target architecture
+
+```
+ Android (Capacitor) ─┐
+ Windows (Tauri)  ────┼─> one React+TS codebase (PWA) ──HTTPS──> API (Fastify + TS)
+ Browser (PWA)    ────┘          TanStack Query cache            │   Zod validation, rate limits
+                                  ⇅ WebSocket (auth'd)           │   Domain services (ledger)
+                                                                 ├─> PostgreSQL (Prisma)  ← money = BIGINT minor units
+                                                                 ├─> Redis (sessions, rate limit, socket adapter, jobs)
+                                                                 └─> Object storage (receipts/QR), Push (FCM/WebPush)
+```
+
+| Concern | Decision (recommended) | Why |
+|---|---|---|
+| Backend | **Node 22 + TypeScript + Fastify**, modular monolith (`auth`, `groups`, `ledger`, `notify`) | Reuses your JS skills; 2–3× Express throughput; schemas double as OpenAPI docs |
+| Database | **PostgreSQL + Prisma** | A ledger is relational: FK integrity, real transactions, `SUM()` balances, no replica-set caveat |
+| Money | `BIGINT` minor units + currency code; largest-remainder rounding | Kills float drift |
+| Balances | `ledger_entries` (expense shares + payments) → balances via SQL aggregate, cached per group, invalidated on write | O(1) dashboard instead of N+1 |
+| Auth | Short-lived access JWT (15 min, memory) + rotating **refresh token in httpOnly cookie** (web) / secure storage (native); argon2id; Google OAuth; email OTP; rate-limited | Fixes XSS token theft, enables revoke/logout-all |
+| Realtime | Socket.io with JWT handshake, **server-emitted events only**, rooms `user:<id>` and `group:<id>`; Redis adapter | Closes spoofing/leaks, scales horizontally |
+| Requests | TanStack Query (dedupe, cache, optimistic updates, retry); **remove all polling**; cursor pagination; ETag/gzip; one `GET /groups/:id/summary` | Cuts request volume ~80 %, perceived latency near-zero |
+| Client | React 19 + **TypeScript**, Tailwind + Radix/shadcn design system, dark mode, React Router data APIs | Kills CSS sprawl, accessible components |
+| Android | **Capacitor** wrapper (same build) + FCM push, UPI intent, camera | One codebase, native store build |
+| Windows | **Tauri 2** wrapper (small installer, MSIX) + PWA install as zero-cost option | Native window, tray, notifications |
+| Hosting | API on Render/Railway/Fly (always-on, websockets), Postgres on Neon/Supabase, Redis on Upstash, web on Vercel | Fixes cold-start + websocket limits |
+| Quality | Vitest + Supertest + Testcontainers (API), Playwright (web), GitHub Actions CI, Sentry, pino logs | TEST/IMPROVE loop is automated |
+
+### 3.1 Settlement algorithm (corrected)
+1. Net balance per member = Σ paid − Σ owed + Σ payments sent − Σ payments received (integers).
+2. If group `simplifyDebts = true`: greedy max-creditor/max-debtor matching (≤ n−1 transfers). Optionally exact minimum via subset-zero-sum DP for n ≤ 15.
+3. If false: pairwise net debts only (who actually owes whom).
+4. "Settle" records a `Payment(from,to,amount)`; balances update automatically, with no per-split flags.
+
+### 3.2 Core schema (Postgres)
+`users` · `auth_identities` (password/google) · `sessions` (refresh tokens) · `groups` (currency, simplify_debts) · `group_members` (role, placeholder, joined/left) · `invites` (token, expires) · `expenses` (payer(s), amount, currency, category, date, deleted_at, version) · `expense_shares` (user, amount) · `payments` (from, to, amount, status pending/confirmed) · `activity` (audit/feed) · `comments` · `attachments` · `push_subscriptions`.
+
+---
+
+### 3.3 Decisions recorded (REQUEST round 1, 2026-12-07)
+- **Backend:** NestJS + TypeScript + PostgreSQL (Prisma). Modules: `auth`, `users`, `groups`, `ledger`, `notifications`. This replaces the Fastify recommendation above.
+- **Auth methods:** email + password, Google sign-in, **phone OTP** (needs an SMS provider such as MSG91 or Twilio Verify, with OTP throttling per number and IP). Email OTP/magic link is not in scope; password reset still goes by email.
+- **Execution order:** Phase 0 hotfixes on the current app first.
+- **Platforms:** *open*. Still recommended: PWA + Capacitor (Android) + Tauri (Windows). Needed before Phase 6.
+
+## 4. Execution phases (each = PLAN→REQUEST→EXECUTE→TEST→IMPROVE)
+
+| # | Phase | Deliverables | Exit tests |
+|---|---|---|---|
+| **0** | **Hotfix current app** (1–2 days) | Fix bugs 1–3, 5, 7, 9, 12; add helmet + login rate limit; remove polling, fix N+1 with a summary endpoint; add Jest/Supertest | Security regression tests pass; dashboard = 2 requests |
+| **1** | Monorepo + TS foundation | `apps/api`, `apps/web`, `packages/shared` (Zod schemas + types), pnpm/turbo, CI, lint | CI green |
+| **2** | New backend + DB | Fastify API, Prisma schema, ledger service, settlement algorithm w/ property tests, OpenAPI | 90 %+ coverage on ledger; balances sum to 0 for 10k random groups |
+| **3** | New auth | argon2, access/refresh rotation, Google OAuth, email OTP, reset, sessions page | Auth e2e; token-theft/replay tests |
+| **4** | Data migration | Script Mongo → Postgres (users, groups, expenses, settled splits → payments); dry-run + reconciliation report | Every group's balances identical pre/post |
+| **5** | New UI | Design system, dark mode, rebuilt Dashboard / Group / Add Expense / Settle / Activity / Profile, TanStack Query, optimistic UI | Playwright flows; Lighthouse ≥ 90 mobile |
+| **6** | Android + Windows | PWA (manifest, SW, offline queue), Capacitor Android (FCM, UPI intent), Tauri Windows (MSIX) | Install & smoke test on device/emulator + Win11 |
+| **7** | Hardening & launch | Load test (k6), Sentry, backups, feature flags, cut-over | p95 API < 150 ms at 200 rps |
+
+---
+
+### Phase 0 status — done (branch `phase0-hotfixes`)
+| Defect | Fix |
+|---|---|
+| 1 Invite into any group | Caller must be a member (403 otherwise) |
+| 2 User directory leak | `GET /users` admin-only; `GET /users/:id` returns only name + QR, and only to people who share a group |
+| 3 Spoofable sockets | JWT handshake; server joins `user:` / `group:` rooms; only the server emits, after a successful write |
+| 4 (partial) | `helmet`, 20 req / 15 min on login/register/password, 300 req/min per IP on the API, 100 kB body cap, JSON errors everywhere. The refresh-token rework is Phase 3 |
+| 5, 7 Expense validation | Positive amount, splits sum to the total (±1 paisa per person, absorbed), members only, no duplicates, optional `paidBy` member, category allow-list |
+| 8 Float drift | Balances and settlement plan computed in integer paise |
+| 9 Leave/remove | Blocked only when the **net** balance ≠ 0, with the amount in the message |
+| 10 History loss | Expenses with confirmed repayments can't be deleted (409) |
+| 11 NaN / redundant DFS | Plan runs straight on net balances; analysis returns 0 % for empty groups |
+| 12 Password length | Client min length 8, matching the server |
+| 13 Dashboard N+1 | `GET /groups` returns per-user totals from one aggregation |
+| 14 Duplicate payloads + polling | `GET /groups/:id` no longer embeds expenses; every `setInterval` poll removed; group screens load in parallel |
+| — Settle loops | New `POST /expenses/group/:groupId/settle` settles all matching expenses with one member in one transaction (was N sequential requests) |
+| — Listener wipe | `socket.off('event')` without a handler removed other screens' listeners; replaced with `useSocketEvents` hook |
+| 15 Indexes | `Expense {group, date}`, `Group {members.user}` |
+
+Tests: `cd server && npm test` (Jest + Supertest + in-memory Mongo replica set), 28 tests.
+Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth rework in Phase 3.
+
+## 5. Future roadmap
+
+- **v2.1:** recurring expenses, reminders/nudges, comments, CSV/PDF export, invite links via WhatsApp share.
+- **v2.2:** multi-currency (FX snapshot per expense), friends/1:1 balances, itemized bill splitting.
+- **v2.3:** receipt OCR (on-device ML Kit / server LLM extraction) → auto-filled expense; smart category suggestions.
+- **v2.4:** insights & budgets (monthly trends, category caps), year-in-review.
+- **v3:** UPI payment confirmation via PSP webhooks, trip mode (shared wallet), bank/SMS import (Android), offline-first CRDT sync, i18n (Hindi first), admin console + abuse reporting.
