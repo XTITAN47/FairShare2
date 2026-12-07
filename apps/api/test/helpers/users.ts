@@ -14,10 +14,16 @@ export async function makeUser(app: INestApplication, name: string, extra: { ema
     const prisma = app.get(PrismaService);
     const tokens = app.get(TokenService);
     const user = await prisma.user.create({
-        data: { name, email: extra.email ?? `${name.toLowerCase()}@test.dev`, phone: extra.phone ?? null }
+        data: {
+            name,
+            email: extra.email ?? `${name.toLowerCase()}@test.dev`,
+            emailVerifiedAt: new Date(),
+            phone: extra.phone ?? null,
+            phoneVerifiedAt: extra.phone ? new Date() : null
+        }
     });
     const session = await prisma.session.create({
-        data: { userId: user.id, familyId: user.id, refreshTokenHash: `test-${user.id}`, expiresAt: new Date(Date.now() + 86_400_000) }
+        data: { userId: user.id, refreshTokenHash: `test-${user.id}`, expiresAt: new Date(Date.now() + 86_400_000) }
     });
     const { token } = tokens.signAccess(user.id, session.id);
     return { id: user.id, name, token, auth: { Authorization: `Bearer ${token}` } };

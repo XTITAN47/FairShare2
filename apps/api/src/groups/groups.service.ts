@@ -25,6 +25,13 @@ const canManage = (role: GroupRole) => role === 'OWNER' || role === 'ADMIN';
 
 const newInviteToken = () => randomBytes(18).toString('base64url');
 
+const verifiedContact = { email: true, emailVerifiedAt: true, phone: true, phoneVerifiedAt: true } as const;
+
+/** Invites sent to an email or phone match only once the user has verified that address. */
+function contactMatch(me: { email: string | null; emailVerifiedAt: Date | null; phone: string | null; phoneVerifiedAt: Date | null }) {
+    return [...(me.email && me.emailVerifiedAt ? [{ email: me.email }] : []), ...(me.phone && me.phoneVerifiedAt ? [{ phone: me.phone }] : [])];
+}
+
 @Injectable()
 export class GroupsService {
     constructor(
@@ -315,7 +322,8 @@ export class GroupsService {
         const phone = 'phone' in input ? input.phone : null;
 
         const invitee = await this.prisma.user.findFirst({
-            where: email ? { email } : { phone: phone! },
+            // Only link to an account that has proved it owns the address; otherwise the invite waits for it.
+            where: email ? { email, emailVerifiedAt: { not: null } } : { phone: phone!, phoneVerifiedAt: { not: null } },
             select: { id: true, name: true }
         });
 
@@ -380,15 +388,14 @@ export class GroupsService {
 
     /** Pending invites addressed to the user directly or to their email/phone. */
     async myInvites(userId: string) {
-        const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, phone: true } });
+        const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: verifiedContact });
         const invites = await this.prisma.invite.findMany({
             where: {
                 status: 'PENDING',
                 OR: [
                     { userId },
-                    ...(me.email && me.email ? [{ email: me.email }] : []),
-                    ...(me.phone ? [{ phone: me.phone }] : [])
-                ]
+                    ...contactMatch(me),
+                                    ]
             },
             include: {
                 group: {
@@ -413,12 +420,12 @@ export class GroupsService {
     }
 
     async respondToInvite(userId: string, inviteId: string, accept: boolean, claimMemberId?: string) {
-        const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, phone: true } });
+        const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: verifiedContact });
         const invite = await this.prisma.invite.findFirst({
             where: {
                 id: inviteId,
                 status: 'PENDING',
-                OR: [{ userId }, ...(me.email ? [{ email: me.email }] : []), ...(me.phone ? [{ phone: me.phone }] : [])]
+                OR: [{ userId }, ...contactMatch(me)]
             }
         });
         if (!invite) throw notFound('Invite');
