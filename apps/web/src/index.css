@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+
+/* Dark mode follows a class on <html>, set from the saved preference or the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-sans: 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, Roboto, 'Noto Sans', sans-serif;
+
+    /* Semantic colours. Light values here, dark overrides below. */
+    --color-bg: #f6f7f6;
+    --color-surface: #ffffff;
+    --color-surface-2: #f0f2f1;
+    --color-border: #e2e6e4;
+    --color-fg: #14201c;
+    --color-muted: #5f6d68;
+    --color-subtle: #8a9692;
+
+    --color-brand: #0f766e;
+    --color-brand-fg: #ffffff;
+    --color-brand-soft: #ccfbf1;
+    --color-brand-ink: #115e59;
+
+    --color-owed: #047857; /* you get money back */
+    --color-owed-soft: #d1fae5;
+    --color-owe: #be123c; /* you need to pay */
+    --color-owe-soft: #ffe4e6;
+    --color-warn: #b45309;
+    --color-warn-soft: #fef3c7;
+
+    --radius-card: 1rem;
+    --shadow-card: 0 1px 2px rgb(16 24 20 / 0.04), 0 1px 1px rgb(16 24 20 / 0.03);
+    --shadow-pop: 0 12px 32px -8px rgb(16 24 20 / 0.25);
+
+    --animate-in: fade-in 160ms ease-out;
+    --animate-up: slide-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    @keyframes fade-in {
+        from {
+            opacity: 0;
+        }
+    }
+    @keyframes slide-up {
+        from {
+            opacity: 0;
+            transform: translateY(12px);
+        }
+    }
+}
+
+.dark {
+    --color-bg: #0b1210;
+    --color-surface: #121b18;
+    --color-surface-2: #18231f;
+    --color-border: #243430;
+    --color-fg: #e6efec;
+    --color-muted: #9aaba5;
+    --color-subtle: #6e807a;
+
+    --color-brand: #2dd4bf;
+    --color-brand-fg: #04201c;
+    --color-brand-soft: #123a35;
+    --color-brand-ink: #5eead4;
+
+    --color-owed: #34d399;
+    --color-owed-soft: #0f2e24;
+    --color-owe: #fb7185;
+    --color-owe-soft: #3a1520;
+    --color-warn: #fbbf24;
+    --color-warn-soft: #3a2a0c;
+
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.02);
+    --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+    color-scheme: dark;
+}
+
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+    body {
+        @apply bg-bg text-fg font-sans antialiased;
+        min-height: 100dvh;
+    }
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-brand;
+    }
+    input,
+    select,
+    textarea,
+    button {
+        font: inherit;
+    }
+}
+
+@utility tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Respect the notch / gesture bar on phones. */
+@utility pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+}
+@utility pt-safe {
+    padding-top: env(safe-area-inset-top);
+}
