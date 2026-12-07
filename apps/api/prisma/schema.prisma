@@ -1,0 +1,315 @@
+// FairShare data model. Money columns are integers in minor units (paise).
+// Ledger rows point at GroupMember, not User, so people without an account
+// (placeholders) and members who left keep their history.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum GroupRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+}
+
+enum SplitType {
+  EQUAL
+  EXACT
+  PERCENT
+  SHARES
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK
+  OTHER
+}
+
+model User {
+  id              String    @id @default(cuid())
+  name            String
+  email           String?   @unique
+  emailVerifiedAt DateTime?
+  phone           String?   @unique
+  phoneVerifiedAt DateTime?
+  passwordHash    String?
+  googleId        String?   @unique
+  avatarUrl       String?
+  upiId           String?
+  paymentQrUrl    String?
+  defaultCurrency String    @default("INR")
+  role            UserRole  @default(USER)
+  legacyId        String?   @unique
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sessions       Session[]
+  resetTokens    PasswordResetToken[]
+  memberships    GroupMember[]
+  invites        Invite[]             @relation("InviteUser")
+  sentInvites    Invite[]             @relation("InviteSender")
+  notifications  Notification[]
+  pushEndpoints  PushSubscription[]
+  comments       Comment[]
+  createdGroups  Group[]              @relation("GroupCreator")
+}
+
+/// One row per refresh token. Rotation keeps the family; reuse of a revoked
+/// token revokes the whole family (stolen-token detection).
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  familyId         String
+  refreshTokenHash String    @unique
+  userAgent        String?
+  ip               String?
+  createdAt        DateTime  @default(now())
+  lastUsedAt       DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model OtpCode {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Group {
+  id            String    @id @default(cuid())
+  name          String
+  description   String?
+  currency      String    @default("INR")
+  simplifyDebts Boolean   @default(true)
+  inviteToken   String    @unique @default(cuid())
+  archivedAt    DateTime?
+  createdById   String?
+  legacyId      String?   @unique
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  createdBy User?         @relation("GroupCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  members   GroupMember[]
+  invites   Invite[]
+  expenses  Expense[]
+  payments  Payment[]
+  activity  Activity[]
+}
+
+model GroupMember {
+  id          String    @id @default(cuid())
+  groupId     String
+  /// Null for a placeholder member who has no account yet.
+  userId      String?
+  displayName String
+  role        GroupRole @default(MEMBER)
+  joinedAt    DateTime  @default(now())
+  leftAt      DateTime?
+
+  group            Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user             User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  paid             ExpensePayer[]
+  shares           ExpenseShare[]
+  paymentsSent     Payment[]      @relation("PaymentFrom")
+  paymentsReceived Payment[]      @relation("PaymentTo")
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model Invite {
+  id          String       @id @default(cuid())
+  groupId     String
+  invitedById String
+  userId      String?
+  email       String?
+  phone       String?
+  status      InviteStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  respondedAt DateTime?
+
+  group     Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  invitedBy User  @relation("InviteSender", fields: [invitedById], references: [id], onDelete: Cascade)
+  user      User? @relation("InviteUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([groupId, status])
+}
+
+model Expense {
+  id              String    @id @default(cuid())
+  groupId         String
+  description     String
+  amount          Int
+  currency        String    @default("INR")
+  category        String    @default("OTHER")
+  splitType       SplitType @default(EQUAL)
+  date            DateTime  @default(now())
+  notes           String?
+  receiptUrl      String?
+  createdByUserId String?
+  version         Int       @default(1)
+  deletedAt       DateTime?
+  legacyId        String?   @unique
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  group    Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  payers   ExpensePayer[]
+  shares   ExpenseShare[]
+  comments Comment[]
+
+  @@index([groupId, deletedAt, date(sort: Desc)])
+}
+
+model ExpensePayer {
+  expenseId String
+  memberId  String
+  amount    Int
+
+  expense Expense     @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  member  GroupMember @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  @@id([expenseId, memberId])
+  @@index([memberId])
+}
+
+model ExpenseShare {
+  expenseId  String
+  memberId   String
+  amount     Int
+  /// The value typed in the split form (percent bp, shares, exact) so edits can be re-opened.
+  splitValue Float?
+
+  expense Expense     @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  member  GroupMember @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  @@id([expenseId, memberId])
+  @@index([memberId])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  groupId         String
+  fromMemberId    String
+  toMemberId      String
+  amount          Int
+  currency        String        @default("INR")
+  method          PaymentMethod @default(UPI)
+  note            String?
+  status          PaymentStatus @default(PENDING)
+  createdByUserId String?
+  respondedAt     DateTime?
+  legacyId        String?       @unique
+  createdAt       DateTime      @default(now())
+
+  group      Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  fromMember GroupMember @relation("PaymentFrom", fields: [fromMemberId], references: [id], onDelete: Restrict)
+  toMember   GroupMember @relation("PaymentTo", fields: [toMemberId], references: [id], onDelete: Restrict)
+
+  @@index([groupId, status])
+}
+
+model Activity {
+  id          String   @id @default(cuid())
+  groupId     String
+  actorUserId String?
+  type        String
+  entityId    String?
+  data        Json?
+  createdAt   DateTime @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, createdAt(sort: Desc)])
+}
+
+model Comment {
+  id           String    @id @default(cuid())
+  expenseId    String
+  authorUserId String
+  body         String
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  platform  String
+  endpoint  String   @unique
+  keys      Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
