@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { ConfigModule } from './config/config.module';
 import { Env, loadEnv } from './config/env';
+import { FeaturesModule } from './features.module';
 import { HealthController } from './health/health.controller';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -28,7 +29,8 @@ export class AppModule {
                 ThrottlerModule.forRoot([
                     { name: 'default', ttl: 60_000, limit: isTest ? 10_000 : 300 }
                 ]),
-                PrismaModule
+                PrismaModule,
+                FeaturesModule
             ],
             controllers: [HealthController],
             providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
