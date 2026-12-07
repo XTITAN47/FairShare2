@@ -1,0 +1,147 @@
+import { clsx } from 'clsx';
+import { ArrowLeft, Plus, Settings2, UserPlus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Button } from '../components/ui/button';
+import { Avatar, Badge, Empty, Skeleton } from '../components/ui/misc';
+import { BalancesTab } from '../features/group/BalancesTab';
+import { ExpensesTab } from '../features/group/ExpensesTab';
+import { GroupSettingsDialog } from '../features/group/GroupSettingsDialog';
+import { InviteDialog } from '../features/group/InviteDialog';
+import { MembersTab } from '../features/group/MembersTab';
+import { ApiError } from '../lib/api';
+import { money } from '../lib/format';
+import { useGroup } from '../lib/queries';
+import type { GroupDetail, Member } from '../lib/types';
+
+type Tab = 'expenses' | 'balances' | 'members';
+
+export interface GroupContext {
+    group: GroupDetail;
+    me: Member;
+    memberName: (id: string) => string;
+    canManage: boolean;
+}
+
+export default function GroupPage() {
+    const { groupId = '' } = useParams();
+    const [params, setParams] = useSearchParams();
+    const tab = (params.get('tab') as Tab | null) ?? 'expenses';
+    const navigate = useNavigate();
+    const { data: group, isLoading, error } = useGroup(groupId);
+    const [inviting, setInviting] = useState(false);
+    const [settings, setSettings] = useState(false);
+
+    // Fresh group: open the invite sheet once.
+    useEffect(() => {
+        if (params.get('welcome') && group) {
+            setInviting(true);
+            params.delete('welcome');
+            setParams(params, { replace: true });
+        }
+    }, [params, setParams, group]);
+
+    const ctx = useMemo<GroupContext | null>(() => {
+        if (!group) return null;
+        const byId = new Map(group.members.map((m) => [m.id, m]));
+        return {
+            group,
+            me: byId.get(group.me.memberId)!,
+            memberName: (id) => (id === group.me.memberId ? 'You' : (byId.get(id)?.name ?? 'Former member')),
+            canManage: group.me.role !== 'MEMBER'
+        };
+    }, [group]);
+
+    if (error) {
+        const gone = error instanceof ApiError && error.status === 404;
+        return (
+            <Empty title={gone ? 'Group not found' : "Couldn't load this group"} action={<Button onClick={() => navigate('/')}>Back home</Button>}>
+                {gone ? "It may have been deleted, or you're no longer a member." : (error as Error).message}
+            </Empty>
+        );
+    }
+
+    if (isLoading || !ctx) {
+        return (
+            <div className="space-y-4">
+                <Skeleton className="h-8 w-48" />
+                <Skeleton className="h-28 w-full rounded-2xl" />
+                <Skeleton className="h-64 w-full rounded-2xl" />
+            </div>
+        );
+    }
+
+    const { me } = ctx;
+    const active = group!.members.filter((m) => !m.leftAt);
+    const setTab = (t: Tab) => setParams(t === 'expenses' ? {} : { tab: t }, { replace: true });
+
+    return (
+        <div className="animate-in">
+            <header className="pt-safe -mx-4 -mt-4 mb-5 bg-brand px-4 pt-3 pb-5 text-brand-fg md:mx-0 md:mt-0 md:rounded-3xl md:px-6 md:pt-5">
+                <div className="flex items-center justify-between">
+                    <Link to="/" className="-ml-2 rounded-lg p-2 hover:bg-white/10 md:hidden" aria-label="Back">
+                        <ArrowLeft className="h-5 w-5" />
+                    </Link>
+                    <div className="ml-auto flex gap-1">
+                        <button onClick={() => setInviting(true)} className="rounded-lg p-2 hover:bg-white/10" aria-label="Invite people">
+                            <UserPlus className="h-5 w-5" />
+                        </button>
+                        <button onClick={() => setSettings(true)} className="rounded-lg p-2 hover:bg-white/10" aria-label="Group settings">
+                            <Settings2 className="h-5 w-5" />
+                        </button>
+                    </div>
+                </div>
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight">{group!.name}</h1>
+                <div className="mt-2 flex items-center gap-2">
+                    <div className="flex -space-x-2">
+                        {active.slice(0, 5).map((m) => (
+                            <span key={m.id} className="rounded-full ring-2 ring-brand">
+                                <Avatar name={m.name} src={m.avatarUrl} size="sm" />
+                            </span>
+                        ))}
+                    </div>
+                    <span className="text-sm opacity-80">{active.length} members</span>
+                    {group!.archived && <Badge>Archived</Badge>}
+                </div>
+                <div className="mt-4 rounded-2xl bg-black/10 px-4 py-3 dark:bg-black/25">
+                    <p className="text-sm opacity-80">Your balance</p>
+                    <p className="text-xl font-semibold tabular">
+                        {me.balance === 0 ? "You're all settled" : me.balance > 0 ? `You get back ${money(me.balance, group!.currency)}` : `You owe ${money(me.balance, group!.currency)}`}
+                    </p>
+                </div>
+            </header>
+
+            <div role="tablist" aria-label="Group sections" className="sticky top-0 z-10 -mx-4 mb-4 flex gap-1 border-b border-border bg-bg/90 px-4 backdrop-blur md:mx-0 md:px-0">
+                {(['expenses', 'balances', 'members'] as const).map((t) => (
+                    <button
+                        key={t}
+                        role="tab"
+                        aria-selected={tab === t}
+                        onClick={() => setTab(t)}
+                        className={clsx('relative px-3 py-3 text-sm font-medium capitalize transition', tab === t ? 'text-brand' : 'text-muted hover:text-fg')}
+                    >
+                        {t}
+                        {tab === t && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand" />}
+                    </button>
+                ))}
+            </div>
+
+            {tab === 'expenses' && <ExpensesTab ctx={ctx} />}
+            {tab === 'balances' && <BalancesTab ctx={ctx} />}
+            {tab === 'members' && <MembersTab ctx={ctx} onInvite={() => setInviting(true)} />}
+
+            {!group!.archived && tab === 'expenses' && (
+                <Link
+                    to={`/groups/${groupId}/expenses/new`}
+                    className="fixed right-4 bottom-24 z-20 inline-flex h-14 items-center gap-2 rounded-2xl bg-brand px-5 font-semibold text-brand-fg shadow-pop transition hover:brightness-110 md:right-10 md:bottom-10"
+                >
+                    <Plus className="h-5 w-5" /> Add expense
+                </Link>
+            )}
+
+            <InviteDialog open={inviting} onOpenChange={setInviting} group={group!} />
+            <GroupSettingsDialog open={settings} onOpenChange={setSettings} ctx={ctx} />
+        </div>
+    );
+}
+
