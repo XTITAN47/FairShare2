@@ -1,8 +1,9 @@
-import { useState, useEffect, useContext, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useState, useEffect, useContext, useMemo, useCallback } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { unparse } from 'papaparse';
 import AuthContext from '../../context/AuthContext';
+import useSocketEvents from '../../hooks/useSocketEvents';
 import QRCodeModal from '../layout/QRCodeModal';
 import MemberList from './components/MemberList';
 import ExpenseList from './components/ExpenseList';
@@ -13,6 +14,7 @@ import './SettlementPlanIntegration.css';
 const GroupDetail = () => {
     const { id } = useParams();
     const { user, socket } = useContext(AuthContext);
+    const navigate = useNavigate();
     const [group, setGroup] = useState(null);
     const [expenses, setExpenses] = useState([]);
     const [settlements, setSettlements] = useState([]);
@@ -39,174 +41,112 @@ const GroupDetail = () => {
         return totals;
     }, [expenses]);
 
-    // Fetch group details and expenses
-    useEffect(() => {
-        const fetchGroupData = async () => {
-            try {
-                // Get group details
-                const groupRes = await axios.get(`/groups/${id}`);
-                setGroup(groupRes.data);
-
-                // Get group expenses
-                const expensesRes = await axios.get(`/expenses/group/${id}`);
-                // Sort expenses by date in descending order (newest first)
-                const sortedExpenses = expensesRes.data.sort((a, b) => new Date(b.date) - new Date(a.date));
-                setExpenses(sortedExpenses);
-
-                // Get settlement plan
-                const settlementRes = await axios.get(`/expenses/settlement/${id}`);
-                setSettlements(settlementRes.data);
-
-                setLoading(false);
-            } catch (err) {
-                setError('Error fetching group data');
-                console.error('Error fetching group data:', err);
-                setLoading(false);
-            }
-        };
-
-        fetchGroupData();        // Set up a periodic refresh for group data to ensure we have the latest members
-        const intervalId = setInterval(() => {
-            console.log('Refreshing group data...');
-            axios.get(`/groups/${id}`)
-                .then(res => setGroup(res.data))
-                .catch(err => console.error('Error refreshing group data:', err));
-
-            // Also refresh expenses with proper sorting
-            axios.get(`/expenses/group/${id}`)
-                .then(res => {
-                    const sortedExpenses = res.data.sort((a, b) => new Date(b.date) - new Date(a.date));
-                    setExpenses(sortedExpenses);
-                })
-                .catch(err => console.error('Error refreshing expenses:', err));
-        }, 10000); // Refresh every 10 seconds
-
-        return () => clearInterval(intervalId);
-    }, [id]);    // Join socket room for this group
-    useEffect(() => {
-        if (socket && socket.connected && group) {
-            socket.emit('join_group', id);
-            console.log(`Joined group socket room: ${id}`);
-
-            // Listen for new expenses
-            socket.on('expense_added', (data) => {
-                setExpenses(prevExpenses => {
-                    const updatedExpenses = [...prevExpenses, data.expense];
-                    // Sort by date in descending order (newest first)
-                    return updatedExpenses.sort((a, b) => new Date(b.date) - new Date(a.date));
-                });
-
-                // Also refresh settlement plan when an expense is added
+    const refreshLedger = useCallback(async () => {
+        try {
+            const [expensesRes, settlementRes] = await Promise.all([
+                axios.get(`/expenses/group/${id}`),
                 axios.get(`/expenses/settlement/${id}`)
-                    .then(res => setSettlements(res.data))
-                    .catch(err => console.error('Error refreshing settlement plan:', err));
-            });
-
-            // Listen for settlement updates
-            socket.on('settlement_update', (data) => {
-                setExpenses(prevExpenses =>
-                    prevExpenses.map(expense =>
-                        expense._id === data.expenseId ? data.expense : expense
-                    )
-                );
-
-                // Also refresh settlement plan
-                axios.get(`/expenses/settlement/${id}`)
-                    .then(res => setSettlements(res.data))
-                    .catch(err => console.error('Error refreshing settlement plan:', err));
-            });            // Listen for expense deletions
-            socket.on('expense_deleted', (data) => {
-                setExpenses(prevExpenses =>
-                    prevExpenses.filter(expense => expense._id !== data.expenseId)
-                );
-
-                // Also refresh settlement plan when an expense is deleted
-                axios.get(`/expenses/settlement/${id}`)
-                    .then(res => setSettlements(res.data))
-                    .catch(err => console.error('Error refreshing settlement plan after deletion:', err));
-            });
-
-            // Listen for member removals
-            socket.on('member_removed', (data) => {
-                if (data.groupId === id) {
-                    console.log('Member removed:', data);
-                    setGroup(prevGroup => ({
-                        ...prevGroup,
-                        members: prevGroup.members.filter(member => member.user !== data.userId)
-                    }));
-                }
-            });
-
-            // Listen for invitation responses
-            socket.on('invitation_response', (data) => {
-                if (data.groupId === id) {
-                    console.log('Invitation response received:', data);
-
-                    // If accepted, update members list
-                    if (data.status === 'accepted') {
-                        setGroup(prevGroup => {
-                            // Check if the member is already in the group to avoid duplicates
-                            const memberExists = prevGroup.members.some(member =>
-                                member.user === data.userId
-                            );
-
-                            if (!memberExists) {
-                                return {
-                                    ...prevGroup,
-                                    members: [...prevGroup.members, {
-                                        user: data.userId,
-                                        name: data.userName,
-                                        email: data.userEmail
-                                    }]
-                                };
-                            }
-                            return prevGroup;
-                        });
-                    }
-
-                    // Update invitations list
-                    setGroup(prevGroup => ({
-                        ...prevGroup,
-                        invitations: prevGroup.invitations ?
-                            prevGroup.invitations.filter(invite =>
-                                !(invite.user === data.userId && invite.status === 'pending')
-                            ) : []
-                    }));
-
-                    // Force a refresh of the group data to ensure all clients are in sync
-                    axios.get(`/groups/${id}`)
-                        .then(res => setGroup(res.data))
-                        .catch(err => console.error('Error refreshing group after invitation response:', err));
-                }
-            });
-
-            // Listen for member added events
-            socket.on('member_added', (data) => {
-                if (data.groupId === id) {
-                    console.log('Member added to group:', data);
-
-                    // Force a refresh of the group data
-                    axios.get(`/groups/${id}`)
-                        .then(res => setGroup(res.data))
-                        .catch(err => console.error('Error refreshing group after member added:', err));
-                }
-            });
+            ]);
+            setExpenses(expensesRes.data);
+            setSettlements(settlementRes.data);
+        } catch (err) {
+            console.error('Error refreshing group ledger:', err);
         }
+    }, [id]);
 
-        return () => {
-            if (socket) {
-                socket.emit('leave_group', id);
-                console.log(`Left group socket room: ${id}`);
+    const refreshGroup = useCallback(async () => {
+        try {
+            const res = await axios.get(`/groups/${id}`);
+            setGroup(res.data);
+        } catch (err) {
+            console.error('Error refreshing group:', err);
+        }
+    }, [id]);
 
-                socket.off('expense_added');
-                socket.off('settlement_update');
-                socket.off('expense_deleted');
-                socket.off('member_removed');
-                socket.off('invitation_response');
-                socket.off('member_added');
+    // Initial load: the three requests run in parallel. Live updates come from the socket.
+    useEffect(() => {
+        let cancelled = false;
+        const fetchGroupData = async () => {
+            setLoading(true);
+            try {
+                const [groupRes, expensesRes, settlementRes] = await Promise.all([
+                    axios.get(`/groups/${id}`),
+                    axios.get(`/expenses/group/${id}`),
+                    axios.get(`/expenses/settlement/${id}`)
+                ]);
+                if (cancelled) return;
+                setGroup(groupRes.data);
+                setExpenses(expensesRes.data);
+                setSettlements(settlementRes.data);
+            } catch (err) {
+                if (cancelled) return;
+                setError(err.response?.data?.message || 'Error fetching group data');
+                console.error('Error fetching group data:', err);
+            } finally {
+                if (!cancelled) setLoading(false);
             }
         };
-    }, [socket, id, group]); const handleInviteMember = async (e) => {
+
+        fetchGroupData();
+        return () => { cancelled = true; };
+    }, [id]);
+
+    const isThisGroup = (data) => data && String(data.groupId) === String(id);
+
+    useSocketEvents(socket, {
+        expense_added: (data) => {
+            if (!isThisGroup(data)) return;
+            setExpenses((prev) => (
+                prev.some((expense) => expense._id === data.expense._id)
+                    ? prev
+                    : [data.expense, ...prev].sort((a, b) => new Date(b.date) - new Date(a.date))
+            ));
+            axios.get(`/expenses/settlement/${id}`)
+                .then((res) => setSettlements(res.data))
+                .catch((err) => console.error('Error refreshing settlement plan:', err));
+        },
+        settlement_update: (data) => {
+            if (isThisGroup(data)) refreshLedger();
+        },
+        expense_deleted: (data) => {
+            if (!isThisGroup(data)) return;
+            setExpenses((prev) => prev.filter((expense) => expense._id !== data.expenseId));
+            axios.get(`/expenses/settlement/${id}`)
+                .then((res) => setSettlements(res.data))
+                .catch((err) => console.error('Error refreshing settlement plan:', err));
+        },
+        member_removed: (data) => {
+            if (!isThisGroup(data)) return;
+            if (String(data.userId) === String(user._id)) {
+                navigate('/dashboard');
+                return;
+            }
+            refreshGroup();
+        },
+        member_added: (data) => {
+            if (isThisGroup(data)) refreshGroup();
+        },
+        invitation_response: (data) => {
+            if (isThisGroup(data)) refreshGroup();
+        },
+        group_deleted: (data) => {
+            if (isThisGroup(data)) navigate('/dashboard');
+        }
+    });
+
+    // One request settles every matching expense with that member.
+    const settleWith = async (action, counterpartyId, failureMessage) => {
+        try {
+            await axios.post(`/expenses/group/${id}/settle`, { action, userId: counterpartyId });
+            await refreshLedger();
+        } catch (err) {
+            setError(err.response?.data?.message || failureMessage);
+            console.error(`Error running settlement action "${action}":`, err);
+            setTimeout(() => setError(''), 5000);
+        }
+    };
+
+    const handleInviteMember = async (e) => {
         e.preventDefault();
 
         try {
@@ -238,28 +178,6 @@ const GroupDetail = () => {
                 setSuccessMessage('');
             }, 5000);
 
-            // Emit socket event for real-time notification
-            if (socket) {
-                console.log('Emitting invitation sent event');
-                const invitationData = {
-                    groupId: id,
-                    groupName: group.name,
-                    invitedBy: user._id,
-                    inviterName: user.name
-                };
-
-                // Add appropriate contact info
-                if (inviteMethod === 'email') {
-                    invitationData.invitedEmail = newMemberEmail;
-                } else {
-                    invitationData.invitedPhone = newMemberPhone;
-                }
-
-                socket.emit('invitation_sent', invitationData);
-
-                // Also log the event for debugging
-                console.log('Invitation sent:', invitationData);
-            }
         } catch (err) {
             // Scroll to top of page on error
             window.scrollTo({
@@ -275,7 +193,9 @@ const GroupDetail = () => {
                 setError('');
             }, 7000);
         }
-    }; const handleRemoveMember = async (userId) => {
+    };
+
+    const handleRemoveMember = async (userId) => {
         // Scroll to top of page
         window.scrollTo({
             top: 0,
@@ -290,13 +210,6 @@ const GroupDetail = () => {
                     ...prevGroup,
                     members: prevGroup.members.filter(member => member.user !== userId)
                 }));
-                // Emit socket event for real-time update
-                if (socket) {
-                    socket.emit('member_removed', {
-                        groupId: id,
-                        userId: userId
-                    });
-                }
                 // Show success message
                 setSuccessMessage('Member has been removed from the group');
                 // Clear success message after 5 seconds
@@ -311,7 +224,7 @@ const GroupDetail = () => {
 
             // Add pulse class to error display for visual emphasis
             const errorElement = document.querySelector('.alert-danger');
-            if (errorElement && errorMsg.includes('unsettled expenses')) {
+            if (errorElement && /settle up/i.test(errorMsg)) {
                 errorElement.classList.add('pulse');
 
                 // Remove the pulse class after the error disappears
@@ -336,11 +249,8 @@ const GroupDetail = () => {
             setExpenses(prevExpenses => prevExpenses.filter(item => item._id !== expense._id));
             const settlementRes = await axios.get(`/expenses/settlement/${id}`);
             setSettlements(settlementRes.data);
-            if (socket) {
-                socket.emit('expense_deleted', { groupId: id, expenseId: expense._id });
-            }
         } catch (err) {
-            setError('Failed to delete expense');
+            setError(err.response?.data?.message || 'Failed to delete expense');
             console.error('Error deleting expense:', err);
             setTimeout(() => setError(''), 5000);
         }
@@ -380,12 +290,8 @@ const GroupDetail = () => {
         if (!window.confirm('Are you sure you want to leave this group?')) return;
         try {
             await axios.post(`/groups/${id}/leave`);
-            // Optionally emit a socket event if you want real-time updates for others
-            if (socket) {
-                socket.emit('member_removed', { groupId: id, userId: user._id });
-            }
             // Redirect to dashboard
-            window.location.href = '/dashboard';
+            navigate('/dashboard');
         } catch (err) {
             // Add pulse animation to error message for unsettled expenses
             const errorMsg = err.response?.data?.message || 'Failed to leave group';
@@ -393,7 +299,7 @@ const GroupDetail = () => {
 
             // Add pulse class to error display for visual emphasis
             const errorElement = document.querySelector('.alert-danger');
-            if (errorElement && errorMsg.includes('unsettled expenses')) {
+            if (errorElement && /settle up/i.test(errorMsg)) {
                 errorElement.classList.add('pulse');
 
                 // Remove the pulse class after the error disappears
@@ -559,56 +465,7 @@ const GroupDetail = () => {
                                                         {/* Cancel button */}
                                                         <button
                                                             className="btn btn-outline-secondary btn-sm"
-                                                            onClick={async () => {
-                                                                try {
-                                                                    // Find all expenses where this user owes the recipient and has pending settlements
-                                                                    const relevantExpenses = expenses.filter(expense =>
-                                                                        expense.paidBy.user === settlement.to.id &&
-                                                                        expense.splitAmong.some(split =>
-                                                                            split.user === user._id && split.pendingSettlement
-                                                                        )
-                                                                    );                                                                    // Cancel each pending settlement
-                                                                    for (const expense of relevantExpenses) {
-                                                                        try {
-                                                                            const response = await axios.put(`/expenses/settle/${expense._id}`, {
-                                                                                action: 'cancel'
-                                                                            });
-
-                                                                            // Update the expenses state
-                                                                            setExpenses(prevExpenses =>
-                                                                                prevExpenses.map(exp =>
-                                                                                    exp._id === expense._id ? response.data : exp
-                                                                                )
-                                                                            );
-
-                                                                            // Emit socket event for real-time update
-                                                                            if (socket) {
-                                                                                socket.emit('settlement_update', {
-                                                                                    groupId: id,
-                                                                                    expenseId: expense._id,
-                                                                                    expense: response.data
-                                                                                });
-                                                                            }
-                                                                        } catch (err) {
-                                                                            console.error(`Error canceling expense ${expense._id} settlement:`, err);
-                                                                        }
-                                                                    }
-
-                                                                    // Refresh the settlement plan to reflect the changes
-                                                                    try {
-                                                                        const settlementRes = await axios.get(`/expenses/settlement/${id}`);
-                                                                        setSettlements(settlementRes.data);
-                                                                    } catch (err) {
-                                                                        console.error('Error refreshing settlements after canceling:', err);
-                                                                    }
-                                                                } catch (err) {
-                                                                    setError('Failed to cancel settlement request');
-                                                                    console.error('Error canceling settlement:', err);
-                                                                    setTimeout(() => {
-                                                                        setError('');
-                                                                    }, 5000);
-                                                                }
-                                                            }}
+                                                            onClick={() => settleWith('cancel', settlement.to.id, 'Failed to cancel settlement request')}
                                                         >
                                                             <i className="fas fa-times"></i> Cancel
                                                         </button>
@@ -616,81 +473,7 @@ const GroupDetail = () => {
                                                 ) : (
                                                     <>                                                        <button
                                                         className="btn btn-primary btn-sm"
-                                                        onClick={async () => {
-                                                            console.log("Mark for Settlement button clicked");
-                                                            try {
-                                                                // Get fresh expense data - critical to avoid sync issues
-                                                                const freshExpensesRes = await axios.get(`/expenses/group/${id}`);
-                                                                const freshExpenses = freshExpensesRes.data;
-
-                                                                // Find all expenses where this user owes the recipient
-                                                                const relevantExpenses = freshExpenses.filter(expense => {
-                                                                    // More detailed filtering to ensure we catch all relevant expenses
-                                                                    const isPaidByTarget = expense.paidBy.user === settlement.to.id;
-
-                                                                    // Check if the current user is in the splitAmong array and hasn't settled
-                                                                    const userSplit = expense.splitAmong.find(split =>
-                                                                        split.user === user._id
-                                                                    );
-
-                                                                    return isPaidByTarget && userSplit && !userSplit.settled && !userSplit.pendingSettlement;
-                                                                });
-
-                                                                console.log(`Found ${relevantExpenses.length} relevant expenses for settlement with ${settlement.to.name}`);
-                                                                console.log(relevantExpenses);
-
-                                                                // If no relevant expenses, show error message
-                                                                if (relevantExpenses.length === 0) {
-                                                                    console.warn("No relevant expenses found that match the criteria for settlement");
-                                                                    setError("No expenses found that can be marked for settlement");
-                                                                    setTimeout(() => {
-                                                                        setError('');
-                                                                    }, 5000);
-                                                                    return;
-                                                                }
-
-                                                                // Mark each expense as pending settlement
-                                                                for (const expense of relevantExpenses) {
-                                                                    try {
-                                                                        const response = await axios.put(`/expenses/settle/${expense._id}`, {
-                                                                            action: 'request'
-                                                                        });
-
-                                                                        // Update the expenses state
-                                                                        setExpenses(prevExpenses =>
-                                                                            prevExpenses.map(exp =>
-                                                                                exp._id === expense._id ? response.data : exp
-                                                                            )
-                                                                        );
-
-                                                                        // Emit socket event for real-time update
-                                                                        if (socket) {
-                                                                            socket.emit('settlement_update', {
-                                                                                groupId: id,
-                                                                                expenseId: expense._id,
-                                                                                expense: response.data
-                                                                            });
-                                                                        }
-                                                                    } catch (err) {
-                                                                        console.error(`Error marking expense ${expense._id} for settlement:`, err);
-                                                                    }
-                                                                }
-
-                                                                // Refresh the settlement plan to reflect the changes
-                                                                try {
-                                                                    const settlementRes = await axios.get(`/expenses/settlement/${id}`);
-                                                                    setSettlements(settlementRes.data);
-                                                                } catch (err) {
-                                                                    console.error('Error refreshing settlements after marking for settlement:', err);
-                                                                }
-                                                            } catch (err) {
-                                                                setError('Failed to mark for settlement');
-                                                                console.error('Error marking settlement:', err);
-                                                                setTimeout(() => {
-                                                                    setError('');
-                                                                }, 5000);
-                                                            }
-                                                        }}
+                                                        onClick={() => settleWith('request', settlement.to.id, 'Failed to mark for settlement')}
                                                     >
                                                         <i className="fas fa-check-circle"></i> Mark for Settlement
                                                     </button>
@@ -754,125 +537,13 @@ const GroupDetail = () => {
                                                     <div className="confirmation-buttons">
                                                         <button
                                                             className="btn btn-success btn-sm"
-                                                            onClick={async () => {
-                                                                try {
-                                                                    // Find all expenses where user is paid by and the other person has a pending settlement
-                                                                    const relevantExpenses = expenses.filter(expense =>
-                                                                        expense.paidBy.user === user._id &&
-                                                                        expense.splitAmong.some(split =>
-                                                                            split.user === settlement.from.id && split.pendingSettlement
-                                                                        )
-                                                                    );                                                                    // Confirm each expense
-                                                                    for (const expense of relevantExpenses) {
-                                                                        try {
-                                                                            const userToConfirm = expense.splitAmong.find(split =>
-                                                                                split.user === settlement.from.id && split.pendingSettlement
-                                                                            );
-
-                                                                            if (userToConfirm) {
-                                                                                const response = await axios.put(`/expenses/settle/${expense._id}`, {
-                                                                                    action: 'confirm',
-                                                                                    userId: userToConfirm.user
-                                                                                });
-
-                                                                                // Update expenses state
-                                                                                setExpenses(prevExpenses =>
-                                                                                    prevExpenses.map(exp =>
-                                                                                        exp._id === expense._id ? response.data : exp
-                                                                                    )
-                                                                                );
-
-                                                                                // Emit socket event
-                                                                                if (socket) {
-                                                                                    socket.emit('settlement_update', {
-                                                                                        groupId: id,
-                                                                                        expenseId: expense._id,
-                                                                                        expense: response.data
-                                                                                    });
-                                                                                }
-                                                                            }
-                                                                        } catch (err) {
-                                                                            console.error(`Error confirming expense ${expense._id} settlement:`, err);
-                                                                        }
-                                                                    }
-
-                                                                    // Refresh the settlement plan to reflect the changes
-                                                                    try {
-                                                                        const settlementRes = await axios.get(`/expenses/settlement/${id}`);
-                                                                        setSettlements(settlementRes.data);
-                                                                    } catch (err) {
-                                                                        console.error('Error refreshing settlements after confirmation:', err);
-                                                                    }
-                                                                } catch (err) {
-                                                                    setError('Failed to confirm settlement');
-                                                                    console.error('Error confirming settlement:', err);
-                                                                    setTimeout(() => {
-                                                                        setError('');
-                                                                    }, 5000);
-                                                                }
-                                                            }}
+                                                            onClick={() => settleWith('confirm', settlement.from.id, 'Failed to confirm settlement')}
                                                         >
                                                             <i className="fas fa-check"></i> Confirm Receipt
                                                         </button>
                                                         <button
                                                             className="btn btn-danger btn-sm"
-                                                            onClick={async () => {
-                                                                try {
-                                                                    // Find all expenses where user is paid by and the other person has a pending settlement
-                                                                    const relevantExpenses = expenses.filter(expense =>
-                                                                        expense.paidBy.user === user._id &&
-                                                                        expense.splitAmong.some(split =>
-                                                                            split.user === settlement.from.id && split.pendingSettlement
-                                                                        )
-                                                                    );                                                                    // Reject each expense
-                                                                    for (const expense of relevantExpenses) {
-                                                                        try {
-                                                                            const userToReject = expense.splitAmong.find(split =>
-                                                                                split.user === settlement.from.id && split.pendingSettlement
-                                                                            );
-
-                                                                            if (userToReject) {
-                                                                                const response = await axios.put(`/expenses/settle/${expense._id}`, {
-                                                                                    action: 'reject',
-                                                                                    userId: userToReject.user
-                                                                                });
-
-                                                                                // Update expenses state
-                                                                                setExpenses(prevExpenses =>
-                                                                                    prevExpenses.map(exp =>
-                                                                                        exp._id === expense._id ? response.data : exp
-                                                                                    )
-                                                                                );
-
-                                                                                // Emit socket event
-                                                                                if (socket) {
-                                                                                    socket.emit('settlement_update', {
-                                                                                        groupId: id,
-                                                                                        expenseId: expense._id,
-                                                                                        expense: response.data
-                                                                                    });
-                                                                                }
-                                                                            }
-                                                                        } catch (err) {
-                                                                            console.error(`Error rejecting expense ${expense._id} settlement:`, err);
-                                                                        }
-                                                                    }
-
-                                                                    // Refresh the settlement plan to reflect the changes
-                                                                    try {
-                                                                        const settlementRes = await axios.get(`/expenses/settlement/${id}`);
-                                                                        setSettlements(settlementRes.data);
-                                                                    } catch (err) {
-                                                                        console.error('Error refreshing settlements after rejection:', err);
-                                                                    }
-                                                                } catch (err) {
-                                                                    setError('Failed to reject settlement');
-                                                                    console.error('Error rejecting settlement:', err);
-                                                                    setTimeout(() => {
-                                                                        setError('');
-                                                                    }, 5000);
-                                                                }
-                                                            }}
+                                                            onClick={() => settleWith('reject', settlement.from.id, 'Failed to reject settlement')}
                                                         >
                                                             <i className="fas fa-times"></i> Reject
                                                         </button>

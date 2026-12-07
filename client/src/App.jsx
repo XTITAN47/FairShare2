@@ -48,45 +48,24 @@ function App() {
     };
 
     const socketInstance = io(getSocketUrl(), {
-      reconnection: true,
-      reconnectionAttempts: 5,
+      // Read the token on every (re)connect so login/logout is picked up.
+      auth: (cb) => cb({ token: localStorage.getItem('token') }),
       reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
+      reconnectionDelayMax: 10000,
       timeout: 20000,
-      autoConnect: false, // Don't connect automatically
-      transports: ['websocket', 'polling'] // Try websocket first, fallback to polling
-    });
-
-    // Set up socket connection and error handling
-    socketInstance.on('connect', () => {
-      console.log('Socket connected:', socketInstance.id);
+      autoConnect: false,
+      transports: ['websocket', 'polling']
     });
 
     socketInstance.on('connect_error', (error) => {
-      console.error('Socket connection error:', error);
-    });
-
-    socketInstance.on('disconnect', (reason) => {
-      console.log('Socket disconnected:', reason);
-
-      // Attempt to reconnect if not closed intentionally
-      if (reason === 'io server disconnect') {
-        socketInstance.connect();
-      }
-    });
-
-    socketInstance.on('reconnect', (attemptNumber) => {
-      console.log('Socket reconnected after', attemptNumber, 'attempts');
+      console.error('Socket connection error:', error.message);
     });
 
     setSocket(socketInstance);
 
     // Cleanup socket connection
     return () => {
-      if (socketInstance) {
-        console.log('Disconnecting socket');
-        socketInstance.disconnect();
-      }
+      socketInstance.disconnect();
     };
   }, []); // Empty dependency array to run only once
 
@@ -119,13 +98,8 @@ function App() {
   useEffect(() => {
     if (socket) {
       if (isAuthenticated && !socket.connected) {
-        console.log('Connecting socket due to authentication');
-        // Add a small delay to ensure proper connection
-        setTimeout(() => {
-          socket.connect();
-        }, 100);
-      } else if (!isAuthenticated && socket.connected) {
-        console.log('Disconnecting socket due to logout');
+        socket.connect();
+      } else if (!isAuthenticated) {
         socket.disconnect();
       }
     }

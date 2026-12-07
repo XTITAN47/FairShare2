@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import { PieChart, Pie, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, Cell, ResponsiveContainer } from 'recharts';
 import AuthContext from '../../context/AuthContext';
+import useSocketEvents from '../../hooks/useSocketEvents';
 import './ExpenseAnalysisStyles.css';
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8', '#82CA9D', '#FFC658', '#8DD1E1'];
@@ -13,14 +14,19 @@ const ExpenseAnalysis = () => {
     const [group, setGroup] = useState(null);
     const [analysis, setAnalysis] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');    // Fetch group and analysis data
+    const [error, setError] = useState('');
+    const [refreshKey, setRefreshKey] = useState(0);
+
+    // Fetch group and analysis data
     useEffect(() => {
         const fetchData = async () => {
             try {
                 // Get group details
-                const groupRes = await axios.get(`/groups/${groupId}`);
-                setGroup(groupRes.data);                // Get expense analysis
-                const analysisRes = await axios.get(`/expenses/analysis/${groupId}`);
+                const [groupRes, analysisRes] = await Promise.all([
+                    axios.get(`/groups/${groupId}`),
+                    axios.get(`/expenses/analysis/${groupId}`)
+                ]);
+                setGroup(groupRes.data);
 
                 // If analysis contains expense entries that need to be sorted
                 if (analysisRes.data && analysisRes.data.recentExpenses) {
@@ -38,60 +44,18 @@ const ExpenseAnalysis = () => {
         };
 
         fetchData();
+    }, [groupId, refreshKey]);
 
-        // Set up socket event listeners for real-time updates
-        if (socket) {
-            // Join the group room
-            socket.emit('join_group', groupId);
-            console.log(`Joined group ${groupId} for expense analysis updates`);            // Listen for expense changes that would affect the analysis
-            socket.on('expense_added', () => {
-                console.log('New expense added, refreshing expense analysis');
-                fetchData();
-            });
+    const refreshIfThisGroup = (data) => {
+        if (data && String(data.groupId) === String(groupId)) setRefreshKey((key) => key + 1);
+    };
 
-            socket.on('expense_deleted', () => {
-                console.log('Expense deleted, refreshing expense analysis');
-                fetchData();
-            });
-
-            socket.on('settlement_update', () => {
-                console.log('Settlement update, refreshing expense analysis');
-                fetchData();
-            });            // Also listen for member changes that might affect analysis
-            socket.on('member_added', (data) => {
-                if (data.groupId === groupId) {
-                    console.log('Member added, refreshing expense analysis');
-                    fetchData();
-                }
-            });
-
-            socket.on('member_removed', (data) => {
-                if (data.groupId === groupId) {
-                    console.log('Member removed, refreshing expense analysis');
-                    fetchData();
-                }
-            });
-        }
-
-        // Set up a polling interval as a backup for real-time updates
-        const intervalId = setInterval(() => {
-            console.log('Polling for expense analysis updates');
-            fetchData();
-        }, 30000); // Poll every 30 seconds
-
-        // Cleanup
-        return () => {
-            if (socket) {
-                socket.emit('leave_group', groupId);
-                socket.off('expense_added');
-                socket.off('expense_deleted');
-                socket.off('settlement_update');
-                socket.off('member_added');
-                socket.off('member_removed');
-            }
-            clearInterval(intervalId);
-        };
-    }, [groupId, socket]);
+    useSocketEvents(socket, {
+        expense_added: refreshIfThisGroup,
+        expense_deleted: refreshIfThisGroup,
+        member_added: refreshIfThisGroup,
+        member_removed: refreshIfThisGroup
+    });
 
     if (loading) {
         return (

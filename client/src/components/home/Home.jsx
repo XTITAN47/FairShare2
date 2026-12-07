@@ -2,6 +2,7 @@ import { useState, useEffect, useContext, useCallback } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import AuthContext from "../../context/AuthContext";
+import useSocketEvents from "../../hooks/useSocketEvents";
 import Loader from "../layout/Loader";
 import QRUploadModal from "../layout/QRUploadModal";
 import "./Home.css";
@@ -19,19 +20,12 @@ const Home = () => {
     const [groupSort, setGroupSort] = useState("recent");
     const [groupView, setGroupView] = useState("grid");
 
+    // GET /groups returns each group with the caller's totals, so this is one request.
     const fetchGroupsWithTotals = useCallback(async () => {
         const groupsRes = await axios.get("/groups");
-        const enrichedGroups = await Promise.all(groupsRes.data.map(async (group) => {
-            const expensesRes = await axios.get(`/expenses/group/${group._id}`);
-            const totals = expensesRes.data.reduce((accumulator, expense) => {
-                const mySplit = expense.splitAmong.find((split) => split.user === user?._id);
-                return {
-                    total: accumulator.total + Number(expense.amount || 0),
-                    share: accumulator.share + Number(mySplit?.amount || 0),
-                    paid: accumulator.paid + (expense.paidBy.user === user?._id ? Number(expense.amount || 0) : 0)
-                };
-            }, { total: 0, share: 0, paid: 0 });
-            return { ...group, expenseTotals: totals };
+        const enrichedGroups = groupsRes.data.map((group) => ({
+            ...group,
+            expenseTotals: group.expenseTotals || { total: 0, share: 0, paid: 0 }
         }));
 
         setGroups(enrichedGroups);
@@ -40,17 +34,16 @@ const Home = () => {
             share: accumulator.share + group.expenseTotals.share,
             paid: accumulator.paid + group.expenseTotals.paid
         }), { total: 0, share: 0, paid: 0 }));
-    }, [user?._id]);
+    }, []);
 
     // Fetch user's groups and invitations
     useEffect(() => {
         const fetchData = async () => {
             try {
-                // Fetch groups
-                await fetchGroupsWithTotals();
-
-                // Fetch pending invitations
-                const invitationsRes = await axios.get("/groups/invitations/pending");
+                const [, invitationsRes] = await Promise.all([
+                    fetchGroupsWithTotals(),
+                    axios.get("/groups/invitations/pending")
+                ]);
                 setInvitations(invitationsRes.data);
 
                 setLoading(false);
@@ -63,83 +56,34 @@ const Home = () => {
 
         fetchData();
     }, [fetchGroupsWithTotals]); // Listen for real-time updates
-    useEffect(() => {
-        if (socket && user) {
-            // Listen for new expense notifications
-            socket.on("expense_added", (data) => {
-                console.log("New expense added:", data);
-                // You could update the UI or show a notification here
-            });
+    const refreshGroups = () => {
+        fetchGroupsWithTotals().catch((err) => console.error("Error fetching groups:", err));
+    };
 
-            // Listen for settlement updates
-            socket.on("settlement_update", (data) => {
-                console.log("Settlement update:", data);
-                // You could update the UI or show a notification here
-            });
+    const refreshInvitations = () => {
+        axios
+            .get("/groups/invitations/pending")
+            .then((res) => setInvitations(res.data))
+            .catch((err) => console.error("Error fetching invitations:", err));
+    };
 
-            // Listen for group deletions
-            socket.on("group_deleted", (data) => {
-                setGroups((prevGroups) =>
-                    prevGroups.filter((group) => group._id !== data.groupId),
-                );
-            });
-
-            // Listen for new invitations and automatically refresh the invitations list
-            socket.on("invitation_received", (data) => {
-                // Check if the invitation is for the current user
-                if (user && data.invitedEmail === user.email) {
-                    console.log("New invitation received for current user");
-                    // Fetch the updated invitation list
-                    axios
-                        .get("/groups/invitations/pending")
-                        .then((res) => setInvitations(res.data))
-                        .catch((err) => console.error("Error fetching invitations:", err));
-                }
-            });
-
-            // Listen for member added events
-            socket.on("member_added", (data) => {
-                console.log("Member added event received:", data);
-                // Refresh the groups list for everyone to see updates
-                fetchGroupsWithTotals()
-                    .catch((err) => console.error("Error fetching groups:", err));
-            });
-
-            // Set up a polling interval to refresh data periodically
-            const intervalId = setInterval(() => {
-                console.log("Refreshing dashboard data..."); // Refresh invitations
-                axios
-                    .get("/groups/invitations/pending")
-                    .then((response) => setInvitations(response.data))
-                    .catch((err) => console.error("Error fetching invitations:", err));
-
-                // Refresh groups
-                fetchGroupsWithTotals()
-                    .catch((err) => console.error("Error fetching groups:", err));
-            }, 15000); // Refresh every 15 seconds
-
-            return () => {
-                if (socket) {
-                    socket.off("expense_added");
-                    socket.off("settlement_update");
-                    socket.off("group_deleted");
-                    socket.off("invitation_received");
-                    socket.off("member_added");
-                }
-                clearInterval(intervalId);
-            };
-        }
-
-        return () => {
-            if (socket) {
-                socket.off("expense_added");
-                socket.off("settlement_update");
-                socket.off("group_deleted");
-                socket.off("invitation_received");
-                socket.off("member_added");
+    // The server only sends us events for our own groups and invitations.
+    useSocketEvents(socket, {
+        expense_added: refreshGroups,
+        expense_deleted: refreshGroups,
+        member_added: refreshGroups,
+        member_removed: (data) => {
+            if (String(data.userId) === String(user?._id)) {
+                setGroups((prevGroups) => prevGroups.filter((group) => group._id !== data.groupId));
+            } else {
+                refreshGroups();
             }
-        };
-    }, [fetchGroupsWithTotals, socket, user]);
+        },
+        group_deleted: (data) => {
+            setGroups((prevGroups) => prevGroups.filter((group) => group._id !== data.groupId));
+        },
+        invitation_received: refreshInvitations
+    });
     const handleDeleteGroup = async (groupId) => {
         try {
             if (
@@ -152,10 +96,6 @@ const Home = () => {
                 setGroups((prevGroups) =>
                     prevGroups.filter((group) => group._id !== groupId),
                 );
-                // Emit socket event for real-time update
-                if (socket) {
-                    socket.emit("group_deleted", { groupId });
-                }
             }
         } catch (err) {
             setError("Failed to delete group");
@@ -179,31 +119,6 @@ const Home = () => {
                 await fetchGroupsWithTotals();
             }
 
-            // Emit socket event for real-time update
-            if (socket) {
-                const responseData = {
-                    groupId,
-                    userId: user._id,
-                    userName: user.name,
-                    userEmail: user.email,
-                    status: response,
-                };
-
-                socket.emit("invitation_response", responseData);
-
-                // If accepted, also emit member_added event
-                if (response === "accept") {
-                    socket.emit("member_added", {
-                        groupId,
-                        userId: user._id,
-                        userName: user.name,
-                        userEmail: user.email,
-                    });
-
-                    // Join the group socket room
-                    socket.emit("join_group", groupId);
-                }
-            }
         } catch (err) {
             setError(`Failed to ${response} invitation`);
             console.error(`Error ${response}ing invitation:`, err);

@@ -114,7 +114,7 @@ const Login = ({ onSwitchMode }) => {
                         name="password"
                         value={password}
                         onChange={onChange}
-                        minLength="6"
+                        minLength="8"
                         required
                     />
                 </div>

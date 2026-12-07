@@ -1,13 +1,11 @@
-import { useState, useEffect, useContext, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import AuthContext from '../../context/AuthContext';
 import './AddExpense.css';
 
 const AddExpense = () => {
     const { groupId } = useParams();
     const navigate = useNavigate();
-    const { socket } = useContext(AuthContext);
     // Reference to the top of the form section
     const formRef = useRef(null);
 
@@ -309,7 +307,7 @@ const AddExpense = () => {
         }
 
         try {
-            const res = await axios.post('/expenses', {
+            await axios.post('/expenses', {
                 description,
                 amount: expenseAmount, // Send original amount to server
                 groupId,
@@ -321,14 +319,7 @@ const AddExpense = () => {
                     settled: false
                 })),
                 category
-            });            // Emit socket event for real-time update
-            if (socket) {
-                console.log('Emitting expense_added event');
-                socket.emit('expense_added', {
-                    groupId,
-                    expense: res.data
-                });
-            }
+            });
 
             // Scroll to top before navigating
             window.scrollTo(0, 0);

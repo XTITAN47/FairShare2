@@ -4,6 +4,7 @@ import { useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import * as d3 from 'd3';
 import AuthContext from '../../context/AuthContext';
+import useSocketEvents from '../../hooks/useSocketEvents';
 import './DebtGraphStyles.css';
 
 const SettlementPlan = () => {
@@ -20,11 +21,11 @@ const SettlementPlan = () => {
     const fetchData = useCallback(async () => {
         try {
             // Get group details
-            const groupRes = await axios.get(`/groups/${groupId}`);
+            const [groupRes, settlementRes] = await Promise.all([
+                axios.get(`/groups/${groupId}`),
+                axios.get(`/expenses/settlement/${groupId}`)
+            ]);
             setGroup(groupRes.data);
-
-            // Get settlement plan
-            const settlementRes = await axios.get(`/expenses/settlement/${groupId}`);
             // Sort settlements by date in descending order if they have date information
             const sortedSettlements = settlementRes.data.sort((a, b) => {
                 // If date information is available, sort by it
@@ -43,89 +44,21 @@ const SettlementPlan = () => {
         }
     }, [groupId]);
 
-    // Fetch group and settlement data
     useEffect(() => {
         fetchData();
-
-        // Set up a polling interval as a backup for real-time updates
-        const intervalId = setInterval(() => {
-            console.log('Polling for settlement updates');
-            fetchData();
-        }, 30000);
-
-        // Cleanup
-        return () => {
-            clearInterval(intervalId);
-        };
     }, [fetchData]);
 
-    // Set up socket listeners when socket changes
-    useEffect(() => {
-        // Skip if no socket or not connected
-        if (!socket) {
-            console.log('No socket available for settlement updates');
-            return;
-        }
+    const refreshIfThisGroup = (data) => {
+        if (data && String(data.groupId) === String(groupId)) fetchData();
+    };
 
-        // Only setup listeners when socket is connected
-        const setupSocketListeners = () => {
-            // Join the group room
-            socket.emit('join_group', groupId);
-            console.log(`Joined group ${groupId} for settlement updates`);
-
-            // Listen for expense changes that would affect the settlement plan
-            socket.on('expense_added', () => {
-                console.log('New expense added, refreshing settlement plan');
-                fetchData();
-            });
-
-            socket.on('expense_deleted', () => {
-                console.log('Expense deleted, refreshing settlement plan');
-                fetchData();
-            });
-
-            socket.on('settlement_update', () => {
-                console.log('Settlement update, refreshing settlement plan');
-                fetchData();
-            });
-
-            // Also listen for member changes that might affect settlements
-            socket.on('member_added', (data) => {
-                if (data.groupId === groupId) {
-                    console.log('Member added, refreshing settlement plan');
-                    fetchData();
-                }
-            });
-
-            socket.on('member_removed', (data) => {
-                if (data.groupId === groupId) {
-                    console.log('Member removed, refreshing settlement plan');
-                    fetchData();
-                }
-            });
-        };
-
-        // Add connection listener
-        socket.on('connect', setupSocketListeners);
-
-        // Setup listeners immediately if already connected
-        if (socket.connected) {
-            setupSocketListeners();
-        }
-
-        // Cleanup
-        return () => {
-            if (socket.connected) {
-                socket.emit('leave_group', groupId);
-                socket.off('expense_added');
-                socket.off('expense_deleted');
-                socket.off('settlement_update');
-                socket.off('member_added');
-                socket.off('member_removed');
-                socket.off('connect');
-            }
-        };
-    }, [socket, groupId, fetchData]);
+    useSocketEvents(socket, {
+        expense_added: refreshIfThisGroup,
+        expense_deleted: refreshIfThisGroup,
+        settlement_update: refreshIfThisGroup,
+        member_added: refreshIfThisGroup,
+        member_removed: refreshIfThisGroup
+    });
 
     // Create graph visualization when data is loaded
     useEffect(() => {

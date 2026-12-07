@@ -107,7 +107,7 @@ const Register = ({ onSwitchMode }) => {
                         name="password"
                         value={password}
                         onChange={onChange}
-                        minLength="6"
+                        minLength="8"
                         required
                     />
                 </div>
@@ -118,7 +118,7 @@ const Register = ({ onSwitchMode }) => {
                         name="password2"
                         value={password2}
                         onChange={onChange}
-                        minLength="6"
+                        minLength="8"
                         required
                     />
                 </div>

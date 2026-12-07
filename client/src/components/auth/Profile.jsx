@@ -437,7 +437,7 @@ const Profile = () => {
                                     value={formData.newPassword}
                                     onChange={onChange}
                                     required
-                                    minLength="6"
+                                    minLength="8"
                                 />
                                 <small className="form-text">Must be at least 6 characters</small>
                             </div>
@@ -450,7 +450,7 @@ const Profile = () => {
                                     value={formData.confirmPassword}
                                     onChange={onChange}
                                     required
-                                    minLength="6"
+                                    minLength="8"
                                 />
                             </div>
                             <div className="form-actions">

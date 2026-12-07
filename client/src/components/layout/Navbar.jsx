@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import axios from 'axios';
 import AuthContext from '../../context/AuthContext';
 import Logo from './Logo';
 
@@ -78,6 +79,7 @@ const Navbar = () => {
     const handleLogout = () => {
         // Clear user data and token
         localStorage.removeItem('token');
+        delete axios.defaults.headers.common['x-auth-token'];
         setUser(null);
         setIsAuthenticated(false);
 
