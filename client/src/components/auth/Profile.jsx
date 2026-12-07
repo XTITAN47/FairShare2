@@ -21,7 +21,7 @@ const Profile = () => {
     const [isEditing, setIsEditing] = useState(false);
     const [isChangingPassword, setIsChangingPassword] = useState(false);
     const [qrCodeFile, setQRCodeFile] = useState(null);
-    const [qrCodePreview, setQRCodePreview] = useState('');
+    const [, setQRCodePreview] = useState('');
     const [isUploadingQR, setIsUploadingQR] = useState(false);
 
     // Get user's first initial for profile avatar

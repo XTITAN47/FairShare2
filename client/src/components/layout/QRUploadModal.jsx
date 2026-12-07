@@ -5,7 +5,7 @@ import "./QRCodeModal.css"; // Base modal styles
 import "./QRUploadModal.css"; // Additional styles for QR upload
 
 const QRUploadModal = ({ isOpen, onClose, onSuccess }) => {
-    const { user, setUser } = useContext(AuthContext);
+    const { setUser } = useContext(AuthContext);
     const [qrCodeFile, setQRCodeFile] = useState(null);
     const [isUploading, setIsUploading] = useState(false);
     const [error, setError] = useState(null);
