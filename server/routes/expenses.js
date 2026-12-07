@@ -23,6 +23,11 @@ router.get('/settlement/:groupId', auth, expenseController.getSettlementPlan);
 // @access  Private
 router.put('/settle/:expenseId', auth, expenseController.settleExpense);
 
+// @route   POST /api/expenses/group/:groupId/settle
+// @desc    Apply a settlement action to every matching expense with one member
+// @access  Private
+router.post('/group/:groupId/settle', auth, expenseController.settleWithMember);
+
 // @route   GET /api/expenses/analysis/:groupId
 // @desc    Get expense analysis for a group
 // @access  Private

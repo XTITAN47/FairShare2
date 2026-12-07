@@ -1,41 +1,52 @@
+const mongoose = require('mongoose');
 const Group = require('../models/Group');
 const User = require('../models/User');
 const Expense = require('../models/Expense');
+const realtime = require('../realtime');
+const { computeNetBalances } = require('../algorithms/graphAlgorithms');
+const { isObjectId, isNonEmptyString, isMember } = require('../utils/validation');
 
-// Helper function to check if a user has unsettled expenses in a group
-const hasUnsettledExpenses = async (userId, groupId) => {
-    const expenses = await Expense.find({ group: groupId });
+// A member may leave / be removed once their net balance in the group is zero,
+// even if individual shares in both directions are still open.
+const getNetBalancePaise = async (userId, groupId) => {
+    const expenses = await Expense.find({
+        group: groupId,
+        $or: [{ 'paidBy.user': userId }, { 'splitAmong.user': userId }]
+    }).select('paidBy.user splitAmong.user splitAmong.amount splitAmong.settled').lean();
 
-    return expenses.some(expense => {
-        // Case 1: User is part of an expense and hasn't settled it
-        const userSplit = expense.splitAmong.find(split => split.user.toString() === userId);
-        if (userSplit && !userSplit.settled && expense.paidBy.user.toString() !== userId) {
-            return true;
-        }
+    return computeNetBalances(expenses)[String(userId)] || 0;
+};
 
-        // Case 2: User paid for an expense and others haven't settled with them
-        if (expense.paidBy.user.toString() === userId) {
-            return expense.splitAmong.some(split =>
-                split.user.toString() !== userId && !split.settled
-            );
-        }
-
-        return false;
-    });
+const outstandingMessage = (paise, self) => {
+    const amount = (Math.abs(paise) / 100).toFixed(2);
+    if (self) {
+        return paise < 0
+            ? `You still owe Rs. ${amount} in this group. Settle up before leaving.`
+            : `Others still owe you Rs. ${amount} in this group. Settle up before leaving.`;
+    }
+    return `This member has an outstanding balance of Rs. ${amount}. They must settle up before being removed.`;
 };
 
 // Create a new group
 exports.createGroup = async (req, res) => {
     try {
-        const { name, description } = req.body;
+        const { name, description } = req.body || {};
 
-        // Get current user
-        const user = await User.findById(req.user.id);
+        if (!isNonEmptyString(name) || name.trim().length > 80) {
+            return res.status(400).json({ message: 'Group name is required (max 80 characters)' });
+        }
+        if (description !== undefined && (typeof description !== 'string' || description.length > 500)) {
+            return res.status(400).json({ message: 'Description must be at most 500 characters' });
+        }
 
-        // Create new group
-        const newGroup = new Group({
-            name,
-            description,
+        const user = await User.findById(req.user.id).select('name email phone');
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        const group = await Group.create({
+            name: name.trim(),
+            description: description ? description.trim() : '',
             members: [{
                 user: req.user.id,
                 name: user.name,
@@ -45,110 +56,143 @@ exports.createGroup = async (req, res) => {
             createdBy: req.user.id
         });
 
-        // Save group
-        const group = await newGroup.save();
+        await User.updateOne({ _id: req.user.id }, { $addToSet: { groups: group._id } });
+        realtime.addUserToGroupRoom(req.user.id, group._id);
 
-        // Add group to user's groups
-        user.groups.push(group._id);
-        await user.save();
-
-        res.json(group);
+        res.status(201).json(group);
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
-// Get all groups for a user
+// Get all groups for a user, with per-user totals computed in the database
+// (replaces one /expenses/group/:id request per group on the dashboard).
 exports.getUserGroups = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id);
-        const groups = await Group.find({ _id: { $in: user.groups } });
+        const userId = new mongoose.Types.ObjectId(req.user.id);
 
-        res.json(groups);
+        const groups = await Group.find({ 'members.user': userId })
+            .select('-expenses -invitations')
+            .sort({ createdAt: -1 })
+            .lean();
+
+        const totals = await Expense.aggregate([
+            { $match: { group: { $in: groups.map((g) => g._id) } } },
+            {
+                $project: {
+                    group: 1,
+                    amount: 1,
+                    paid: { $cond: [{ $eq: ['$paidBy.user', userId] }, '$amount', 0] },
+                    share: {
+                        $sum: {
+                            $map: {
+                                input: { $filter: { input: '$splitAmong', cond: { $eq: ['$$this.user', userId] } } },
+                                in: '$$this.amount'
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                $group: {
+                    _id: '$group',
+                    total: { $sum: '$amount' },
+                    paid: { $sum: '$paid' },
+                    share: { $sum: '$share' },
+                    expenseCount: { $sum: 1 }
+                }
+            }
+        ]);
+
+        const totalsByGroup = new Map(totals.map((t) => [String(t._id), t]));
+
+        res.json(groups.map((group) => {
+            const t = totalsByGroup.get(String(group._id));
+            return {
+                ...group,
+                expenseTotals: {
+                    total: t ? t.total : 0,
+                    paid: t ? t.paid : 0,
+                    share: t ? t.share : 0,
+                    count: t ? t.expenseCount : 0
+                }
+            };
+        }));
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
-// Get a single group by ID
+// Get a single group by ID (expenses are served by /expenses/group/:id)
 exports.getGroupById = async (req, res) => {
     try {
-        const group = await Group.findById(req.params.id)
-            .populate('expenses');
+        if (!isObjectId(req.params.id)) {
+            return res.status(400).json({ message: 'Invalid group ID' });
+        }
+
+        const group = await Group.findById(req.params.id).select('-expenses').lean();
 
         if (!group) {
             return res.status(404).json({ message: 'Group not found' });
         }
 
-        // Check if user is a member of the group
-        const isMember = group.members.some(member =>
-            member.user.toString() === req.user.id
-        );
-
-        if (!isMember) {
+        if (!isMember(group, req.user.id)) {
             return res.status(403).json({ message: 'Not authorized to access this group' });
         }
 
         res.json(group);
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
-// Add a member to a group - Changed to invite member
+// Invite a user to a group (caller must be a member)
 exports.inviteMember = async (req, res) => {
     try {
-        const { email, phone } = req.body;
+        const { email, phone } = req.body || {};
 
-        if (!email && !phone) {
+        if (!isNonEmptyString(email) && !isNonEmptyString(phone)) {
             return res.status(400).json({ message: 'Email or phone number is required' });
         }
-
-        // Find user by email or phone
-        let user;
-        let invitedVia = 'email';
-
-        if (email) {
-            user = await User.findOne({ email });
-            invitedVia = 'email';
-        } else if (phone) {
-            user = await User.findOne({ phone });
-            invitedVia = 'phone';
+        if (!isObjectId(req.params.id)) {
+            return res.status(400).json({ message: 'Invalid group ID' });
         }
 
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
-        }
-
-        // Find group
         const group = await Group.findById(req.params.id);
         if (!group) {
             return res.status(404).json({ message: 'Group not found' });
         }
 
-        // Check if user is already a member
-        const isMember = group.members.some(member =>
-            member.user.toString() === user._id.toString()
-        );
+        if (!isMember(group, req.user.id)) {
+            return res.status(403).json({ message: 'Only group members can invite people' });
+        }
 
-        if (isMember) {
+        const invitedVia = isNonEmptyString(email) ? 'email' : 'phone';
+        const user = invitedVia === 'email'
+            ? await User.findOne({ email: email.trim().toLowerCase() })
+            : await User.findOne({ phone: { $in: [phone.trim().replace(/[\s-]/g, ''), phone.trim()] } });
+
+        if (!user) {
+            return res.status(404).json({ message: 'No FairShare account uses that ' + (invitedVia === 'email' ? 'email' : 'phone number') });
+        }
+
+        if (isMember(group, user._id)) {
             return res.status(400).json({ message: 'User is already a member of this group' });
         }
 
-        // Check if invitation already exists
         const invitationExists = group.invitations.some(
-            invite => invite.user.toString() === user._id.toString() && invite.status === 'pending'
+            (invite) => invite.user.toString() === user._id.toString() && invite.status === 'pending'
         );
 
         if (invitationExists) {
             return res.status(400).json({ message: 'Invitation already sent to this user' });
         }
 
-        // Get current user (inviter) info
-        const inviter = await User.findById(req.user.id);        // Add invitation to group
+        const inviter = group.members.find((m) => m.user.toString() === req.user.id);
+
         group.invitations.push({
             user: user._id,
             name: user.name,
@@ -158,9 +202,6 @@ exports.inviteMember = async (req, res) => {
             status: 'pending'
         });
 
-        await group.save();
-
-        // Add invitation to user
         user.groupInvitations.push({
             group: group._id,
             groupName: group.name,
@@ -169,15 +210,21 @@ exports.inviteMember = async (req, res) => {
             status: 'pending'
         });
 
-        await user.save();
+        await Promise.all([group.save(), user.save()]);
 
-        res.json({
-            message: 'Invitation sent successfully',
-            group
+        realtime.emitToUser(user._id, 'invitation_received', {
+            groupId: String(group._id),
+            groupName: group.name,
+            inviterName: inviter.name
         });
+
+        const response = group.toObject();
+        delete response.expenses;
+
+        res.json({ message: 'Invitation sent successfully', group: response });
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -185,212 +232,230 @@ exports.inviteMember = async (req, res) => {
 exports.respondToInvitation = async (req, res) => {
     try {
         const { groupId } = req.params;
-        const { response } = req.body; // 'accept' or 'reject'
+        const { response } = req.body || {};
 
         if (response !== 'accept' && response !== 'reject') {
             return res.status(400).json({ message: 'Invalid response type' });
         }
+        if (!isObjectId(groupId)) {
+            return res.status(400).json({ message: 'Invalid group ID' });
+        }
 
-        // Find user and group
-        const user = await User.findById(req.user.id);
-        const group = await Group.findById(groupId);
+        const [user, group] = await Promise.all([
+            User.findById(req.user.id),
+            Group.findById(groupId)
+        ]);
 
         if (!group) {
             return res.status(404).json({ message: 'Group not found' });
         }
 
-        // Find invitation in user's invitations
-        const invitationIndex = user.groupInvitations.findIndex(
-            invite => invite.group.toString() === groupId && invite.status === 'pending'
+        const userInvite = user.groupInvitations.find(
+            (invite) => invite.group.toString() === groupId && invite.status === 'pending'
+        );
+        const groupInvite = group.invitations.find(
+            (invite) => invite.user.toString() === req.user.id && invite.status === 'pending'
         );
 
-        if (invitationIndex === -1) {
+        if (!userInvite || !groupInvite) {
             return res.status(404).json({ message: 'No pending invitation found' });
         }
 
-        // Find invitation in group's invitations
-        const groupInvitationIndex = group.invitations.findIndex(
-            invite => invite.user.toString() === req.user.id && invite.status === 'pending'
-        );
+        const status = response === 'accept' ? 'accepted' : 'rejected';
+        userInvite.status = status;
+        groupInvite.status = status;
 
-        if (groupInvitationIndex === -1) {
-            return res.status(404).json({ message: 'Invitation not found in group' });
-        }
-
-        // Update status in both user and group
-        if (response === 'accept') {            // Add user to group members
+        if (response === 'accept' && !isMember(group, req.user.id)) {
             group.members.push({
                 user: req.user.id,
                 name: user.name,
                 email: user.email,
                 phone: user.phone
             });
-
-            // Add group to user's groups
-            user.groups.push(group._id);
-
-            // Update invitation status
-            user.groupInvitations[invitationIndex].status = 'accepted';
-            group.invitations[groupInvitationIndex].status = 'accepted';
-        } else {
-            // Update invitation status to rejected
-            user.groupInvitations[invitationIndex].status = 'rejected';
-            group.invitations[groupInvitationIndex].status = 'rejected';
+            if (!user.groups.some((g) => g.toString() === groupId)) {
+                user.groups.push(group._id);
+            }
         }
 
-        await user.save();
-        await group.save();
+        await Promise.all([user.save(), group.save()]);
+
+        const payload = {
+            groupId,
+            groupName: group.name,
+            userId: req.user.id,
+            userName: user.name,
+            status
+        };
+        realtime.emitToGroup(groupId, 'invitation_response', payload);
+        if (response === 'accept') {
+            realtime.addUserToGroupRoom(req.user.id, groupId);
+            realtime.emitToGroup(groupId, 'member_added', payload);
+        }
+
+        const groupResponse = group.toObject();
+        delete groupResponse.expenses;
 
         res.json({
-            message: `Invitation ${response === 'accept' ? 'accepted' : 'rejected'} successfully`,
-            group,
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email
-            }
+            message: `Invitation ${status} successfully`,
+            group: groupResponse,
+            user: { id: user._id, name: user.name, email: user.email }
         });
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
 // Get all pending invitations for current user
 exports.getUserInvitations = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id);
-
-        // Filter only pending invitations
-        const pendingInvitations = user.groupInvitations.filter(inv => inv.status === 'pending');
-
-        res.json(pendingInvitations);
+        const user = await User.findById(req.user.id).select('groupInvitations').lean();
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        res.json(user.groupInvitations.filter((inv) => inv.status === 'pending'));
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
-// Remove a member from a group
+// Remove a member from a group (owner only)
 exports.removeMember = async (req, res) => {
     try {
-        const { userId } = req.params;
+        const { id, userId } = req.params;
+        if (!isObjectId(id) || !isObjectId(userId)) {
+            return res.status(400).json({ message: 'Invalid ID' });
+        }
 
-        // Find group
-        const group = await Group.findById(req.params.id);
+        const group = await Group.findById(id).select('members createdBy name');
         if (!group) {
             return res.status(404).json({ message: 'Group not found' });
         }
 
-        // Check if user is the group creator
         if (group.createdBy.toString() !== req.user.id) {
             return res.status(403).json({ message: 'Not authorized to remove members' });
         }
-
-        // Check if user has unsettled expenses
-        const hasUnsetExpenses = await hasUnsettledExpenses(userId, req.params.id);
-        if (hasUnsetExpenses) {
-            return res.status(400).json({
-                message: 'This member has unsettled expenses. They must settle all expenses before being removed from the group.'
-            });
+        if (userId === req.user.id) {
+            return res.status(400).json({ message: 'The owner cannot remove themselves. Delete the group instead.' });
+        }
+        if (!isMember(group, userId)) {
+            return res.status(404).json({ message: 'That user is not a member of this group' });
         }
 
-        // Remove user from group
-        group.members = group.members.filter(member =>
-            member.user.toString() !== userId
-        );
-
-        await group.save();
-
-        // Remove group from user's groups
-        const user = await User.findById(userId);
-        if (user) {
-            user.groups = user.groups.filter(groupId =>
-                groupId.toString() !== group._id.toString()
-            );
-            await user.save();
+        const balance = await getNetBalancePaise(userId, id);
+        if (balance !== 0) {
+            return res.status(400).json({ message: outstandingMessage(balance, false) });
         }
 
-        res.json(group);
+        await Promise.all([
+            Group.updateOne({ _id: id }, { $pull: { members: { user: userId } } }),
+            User.updateOne({ _id: userId }, { $pull: { groups: group._id } })
+        ]);
+
+        const payload = { groupId: id, groupName: group.name, userId, actorId: req.user.id };
+        realtime.emitToGroup(id, 'member_removed', payload);
+        realtime.removeUserFromGroupRoom(userId, id);
+
+        const updated = await Group.findById(id).select('-expenses').lean();
+        res.json(updated);
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
-// Delete a group
+// Delete a group (owner only)
 exports.deleteGroup = async (req, res) => {
     try {
-        const group = await Group.findById(req.params.id);
+        if (!isObjectId(req.params.id)) {
+            return res.status(400).json({ message: 'Invalid group ID' });
+        }
 
+        const group = await Group.findById(req.params.id).select('createdBy members name').lean();
         if (!group) {
             return res.status(404).json({ message: 'Group not found' });
         }
 
-        // Check if user is the creator of the group
         if (group.createdBy.toString() !== req.user.id) {
             return res.status(403).json({ message: 'Not authorized to delete this group' });
         }
 
-        // Remove group reference from all members
-        for (const member of group.members) {
-            const user = await User.findById(member.user);
-            if (user) {
-                user.groups = user.groups.filter(groupId => groupId.toString() !== req.params.id);
-                await user.save();
-            }
+        const memberIds = group.members.map((m) => m.user);
+        const session = await mongoose.startSession();
+        try {
+            await session.withTransaction(async () => {
+                await User.updateMany(
+                    { _id: { $in: memberIds } },
+                    { $pull: { groups: group._id } },
+                    { session }
+                );
+                await User.updateMany(
+                    { 'groupInvitations.group': group._id },
+                    { $pull: { groupInvitations: { group: group._id, status: 'pending' } } },
+                    { session }
+                );
+                await Expense.deleteMany({ group: group._id }, { session });
+                await Group.deleteOne({ _id: group._id }, { session });
+            });
+        } finally {
+            await session.endSession();
         }
 
-        // Delete all expenses associated with the group
-        await Expense.deleteMany({ group: req.params.id });
-
-        // Delete the group
-        await Group.findByIdAndDelete(req.params.id);
+        realtime.emitToGroup(group._id, 'group_deleted', {
+            groupId: String(group._id),
+            groupName: group.name,
+            actorId: req.user.id
+        });
+        realtime.closeGroupRoom(group._id);
 
         res.json({ message: 'Group deleted successfully' });
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
 // Leave a group (for non-owners)
 exports.leaveGroup = async (req, res) => {
     try {
-        const group = await Group.findById(req.params.id);
+        if (!isObjectId(req.params.id)) {
+            return res.status(400).json({ message: 'Invalid group ID' });
+        }
+
+        const group = await Group.findById(req.params.id).select('members createdBy name').lean();
         if (!group) {
             return res.status(404).json({ message: 'Group not found' });
         }
 
-        // Prevent group owner from leaving
         if (group.createdBy.toString() === req.user.id) {
             return res.status(403).json({ message: 'Group owner cannot leave the group. You can delete the group instead.' });
         }
-
-        // Check if user has unsettled expenses
-        const hasUnsetExpenses = await hasUnsettledExpenses(req.user.id, req.params.id);
-        if (hasUnsetExpenses) {
-            return res.status(400).json({
-                message: 'You have unsettled expenses. You must settle all expenses before leaving the group.'
-            });
-        }
-
-        // Remove user from group members
-        const prevLength = group.members.length;
-        group.members = group.members.filter(member => member.user.toString() !== req.user.id);
-        if (group.members.length === prevLength) {
+        if (!isMember(group, req.user.id)) {
             return res.status(400).json({ message: 'You are not a member of this group.' });
         }
-        await group.save();
 
-        // Remove group from user's groups
-        const user = await User.findById(req.user.id);
-        user.groups = user.groups.filter(groupId => groupId.toString() !== group._id.toString());
-        await user.save();
+        const balance = await getNetBalancePaise(req.user.id, group._id);
+        if (balance !== 0) {
+            return res.status(400).json({ message: outstandingMessage(balance, true) });
+        }
+
+        await Promise.all([
+            Group.updateOne({ _id: group._id }, { $pull: { members: { user: req.user.id } } }),
+            User.updateOne({ _id: req.user.id }, { $pull: { groups: group._id } })
+        ]);
+
+        realtime.emitToGroup(group._id, 'member_removed', {
+            groupId: String(group._id),
+            groupName: group.name,
+            userId: req.user.id,
+            actorId: req.user.id
+        });
+        realtime.removeUserFromGroupRoom(req.user.id, group._id);
 
         res.json({ message: 'Left group successfully', groupId: group._id });
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };

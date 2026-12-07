@@ -7,7 +7,9 @@ const isNonEmptyString = (value) => typeof value === 'string' && value.trim().le
 
 const isValidPassword = (value) => isNonEmptyString(value) && value.length >= 8;
 
-const isValidUserId = (value) => mongoose.Types.ObjectId.isValid(value);
+const normalizePhone = (value) => value.trim().replace(/[\s-]/g, '');
+
+const isValidUserId =(value) => mongoose.Types.ObjectId.isValid(value);
 
 const signToken = (userId) => jwt.sign(
     { user: { id: userId } },
@@ -27,7 +29,17 @@ exports.registerUser = async (req, res) => {
         }
 
         const normalizedEmail = email.trim().toLowerCase();
-        const normalizedPhone = phone.trim();
+        const normalizedPhone = normalizePhone(phone);
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+            return res.status(400).json({ message: 'Please enter a valid email address' });
+        }
+        if (!/^\+?\d{7,15}$/.test(normalizedPhone)) {
+            return res.status(400).json({ message: 'Please enter a valid phone number' });
+        }
+        if (name.trim().length > 60 || password.length > 128) {
+            return res.status(400).json({ message: 'Name or password is too long' });
+        }
 
         // Check if user already exists with the same email
         let userByEmail = await User.findOne({ email: normalizedEmail }).select('_id').lean();
@@ -87,7 +99,8 @@ exports.loginUser = async (req, res) => {
                 .select('_id name email password')
                 .lean();
         } else if (phone) {
-            user = await User.findOne({ phone: phone.trim() })
+            // Older accounts may have been stored with spaces or dashes.
+            user = await User.findOne({ phone: { $in: [normalizePhone(phone), phone.trim()] } })
                 .select('_id name email password')
                 .lean();
         }
@@ -125,46 +138,57 @@ exports.getUserProfile = async (req, res) => {
         res.json(user);
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
-// Get all users
+// Get all users (admin only)
 exports.getAllUsers = async (req, res) => {
     try {
-        const users = await User.find().select('-password');
+        const requester = await User.findById(req.user.id).select('role').lean();
+        if (!requester || requester.role !== 'admin') {
+            return res.status(403).json({ message: 'Admin access required' });
+        }
+        const users = await User.find().select('name email phone role createdAt').lean();
         res.json(users);
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
-// Get user by ID
+// Get another user's public profile (name + payment QR).
+// Only visible to people who share a group with them.
 exports.getUserById = async (req, res) => {
     try {
         if (!isValidUserId(req.params.id)) {
             return res.status(400).json({ message: 'Invalid user ID' });
         }
 
-        const user = await User.findById(req.params.id).select('-password');
+        if (req.params.id !== req.user.id) {
+            const Group = require('../models/Group');
+            const sharesGroup = await Group.exists({
+                $and: [{ 'members.user': req.user.id }, { 'members.user': req.params.id }]
+            });
+            if (!sharesGroup) {
+                return res.status(404).json({ message: 'User not found' });
+            }
+        }
+
+        const user = await User.findById(req.params.id).select('name paymentQRCode').lean();
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
 
-        // If user has uploaded a QR code, ensure the URL is complete
-        if (user.paymentQRCode) {
-            // Use environment variable or default to localhost
+        if (user.paymentQRCode && !user.paymentQRCode.startsWith('http')) {
             const baseUrl = process.env.BASE_URL || 'http://localhost:5000';
-            if (!user.paymentQRCode.startsWith('http')) {
-                user.paymentQRCode = `${baseUrl}${user.paymentQRCode}`;
-            }
+            user.paymentQRCode = `${baseUrl}${user.paymentQRCode}`;
         }
 
         res.json(user);
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -213,7 +237,7 @@ exports.updateProfile = async (req, res) => {
         res.json(updatedUser);
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -249,7 +273,7 @@ exports.changePassword = async (req, res) => {
         res.json({ message: 'Password updated successfully' });
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -296,7 +320,7 @@ exports.uploadQRCode = async (req, res) => {
         res.json(updatedUser);
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -326,6 +350,6 @@ exports.deleteQRCode = async (req, res) => {
         res.json(updatedUser);
     } catch (err) {
         console.error(err.message);
-        res.status(500).send('Server error');
+        res.status(500).json({ message: 'Server error' });
     }
 };
