@@ -30,7 +30,13 @@ export class HealthController {
     @Get('health/live')
     live(@Req() req: Request) {
         // The caller's own address as the API sees it: used to check the proxy settings.
-        return { status: 'ok', ip: req.ip };
+        const h = (k: string) => req.headers[k] as string | undefined;
+        return {
+            status: 'ok',
+            ip: req.ip,
+            // Temporary: forwarding headers, to set up client-IP detection behind Render/Vercel.
+            chain: { xff: h('x-forwarded-for'), cf: h('cf-connecting-ip'), trueClient: h('true-client-ip'), real: h('x-real-ip'), vercel: h('x-vercel-forwarded-for'), vercelId: !!h('x-vercel-id') }
+        };
     }
 
     /** What the apps need before signing in: minimum native version and feature flags. */
