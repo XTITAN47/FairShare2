@@ -22,3 +22,13 @@ describe('helpers', () => {
         expect(initials('')).toBe('');
     });
 });
+
+describe('apiBase', () => {
+    it('adds /api/v1 when the deploy setting leaves it out', async () => {
+        const { apiBase } = await import('./api');
+        expect(apiBase('https://fairshare2-2.onrender.com')).toBe('https://fairshare2-2.onrender.com/api/v1');
+        expect(apiBase('https://fairshare2-2.onrender.com/')).toBe('https://fairshare2-2.onrender.com/api/v1');
+        expect(apiBase('https://fairshare2-2.onrender.com/api/v1/')).toBe('https://fairshare2-2.onrender.com/api/v1');
+        expect(apiBase('http://localhost:4000/api/v1')).toBe('http://localhost:4000/api/v1');
+    });
+});

@@ -1,6 +1,12 @@
 import { getPlatform, isNative, refreshStore } from './platform';
 
-export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1').replace(/\/$/, '');
+export const API_URL = apiBase(import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1');
+
+/** Accepts the API's address with or without the /api/v1 path (a common deploy mistake). */
+export function apiBase(url: string) {
+    const base = url.trim().replace(/\/+$/, '');
+    return /\/api\/v\d+$/.test(base) ? base : `${base}/api/v1`;
+}
 
 export class ApiError extends Error {
     constructor(
