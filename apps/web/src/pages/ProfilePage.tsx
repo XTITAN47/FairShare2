@@ -45,11 +45,17 @@ export default function ProfilePage() {
 
     return (
         <div className="space-y-8 animate-in">
-            <div className="flex items-center gap-4">
-                <Avatar name={me.name} src={me.avatarUrl} size="lg" />
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">{me.name}</h1>
-                    <p className="text-sm text-muted">Member since {new Date(me.createdAt).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</p>
+            <div className="rise relative overflow-hidden rounded-3xl bg-linear-135 from-brand to-brand-deep p-5 text-brand-fg md:p-6">
+                <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-white/10 blur-2xl [animation:drift_18s_ease-in-out_infinite_alternate]" />
+                <div className="relative flex items-center gap-4">
+                    <span className="pop-in rounded-full ring-4 ring-white/25">
+                        <Avatar name={me.name} src={me.avatarUrl} size="lg" />
+                    </span>
+                    <div className="min-w-0">
+                        <h1 className="truncate font-display text-2xl font-bold tracking-tight">{me.name}</h1>
+                        <p className="text-sm opacity-85">Member since {new Date(me.createdAt).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</p>
+                        {me.upiId && <p className="mt-1 truncate text-sm opacity-85">UPI · {me.upiId}</p>}
+                    </div>
                 </div>
             </div>
 

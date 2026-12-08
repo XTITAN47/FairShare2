@@ -115,7 +115,7 @@ function ExpenseForm({
                         <X className="h-5 w-5" />
                     </Button>
                     <div className="min-w-0 flex-1">
-                        <h1 className="font-semibold">{expenseId ? 'Edit expense' : 'Add expense'}</h1>
+                        <h1 className="font-display font-bold">{expenseId ? 'Edit expense' : 'Add expense'}</h1>
                         <p className="truncate text-xs text-muted">{group!.name}</p>
                     </div>
                     <Button form="expense-form" type="submit" loading={save.isPending}>
@@ -124,7 +124,7 @@ function ExpenseForm({
                 </div>
             </header>
 
-            <form id="expense-form" onSubmit={submit} className="mx-auto max-w-2xl space-y-5 px-4 py-5 pb-24" noValidate>
+            <form id="expense-form" onSubmit={submit} className="stagger mx-auto max-w-2xl space-y-5 px-4 py-5 pb-24" noValidate>
                 <Card className="space-y-4 p-4">
                     <Field label="Description">
                         {(p) => <Input {...p} autoFocus={!expenseId} placeholder="Dinner at Thalassa" maxLength={200} value={draft.description} onChange={(e) => set({ description: e.target.value })} />}
@@ -135,7 +135,7 @@ function ExpenseForm({
                                 {...p}
                                 inputMode="decimal"
                                 placeholder="0.00"
-                                className="h-14 text-2xl font-semibold tabular"
+                                className="h-16 font-display text-3xl font-bold tabular"
                                 value={draft.amountText}
                                 onChange={(e) => set({ amountText: e.target.value })}
                             />
