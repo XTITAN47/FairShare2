@@ -1,4 +1,22 @@
+import { toast } from 'sonner';
 import { getPlatform, isNative, refreshStore } from './platform';
+
+/**
+ * The free hosting plan puts the API to sleep when nobody uses it, and the first request then
+ * takes up to a minute. Say so once instead of leaving people staring at a spinner.
+ */
+let wakingShown = false;
+function fetchWithNotice(input: string, init: RequestInit) {
+    const timer = setTimeout(() => {
+        if (wakingShown) return;
+        wakingShown = true;
+        toast.loading('Waking up the server. The first visit after a while can take up to a minute.', { id: 'waking', duration: 60_000 });
+    }, 4000);
+    return fetch(input, init).finally(() => {
+        clearTimeout(timer);
+        if (wakingShown) toast.dismiss('waking');
+    });
+}
 
 export const API_URL = apiBase(import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1');
 
@@ -93,7 +111,7 @@ export function refreshSession(): Promise<AuthResponse | null> {
         try {
             const stored = isNative() ? await refreshStore.get() : null;
             if (isNative() && !stored) return null;
-            const res = await fetch(`${API_URL}/auth/refresh`, {
+            const res = await fetchWithNotice(`${API_URL}/auth/refresh`, {
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'Content-Type': 'application/json', ...clientHeaders() },
@@ -124,7 +142,7 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export async function api<T = unknown>(path: string, opts: { method?: Method; body?: unknown; auth?: boolean } = {}): Promise<T> {
     const send = () =>
-        fetch(`${API_URL}${path}`, {
+        fetchWithNotice(`${API_URL}${path}`, {
             method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
             credentials: 'include',
             headers: {
