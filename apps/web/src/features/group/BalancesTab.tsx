@@ -30,9 +30,10 @@ export function BalancesTab({ ctx }: { ctx: GroupContext }) {
     const mine = data.plan.filter((t) => t.fromMemberId === me.id || t.toMemberId === me.id);
     const others = data.plan.filter((t) => t.fromMemberId !== me.id && t.toMemberId !== me.id);
     const done = history.data?.filter((p) => p.status === 'CONFIRMED') ?? [];
+    const maxBalance = Math.max(1, ...members.map((m) => Math.abs(balanceOf.get(m.id) ?? 0)));
 
     return (
-        <div className="space-y-7">
+        <div className="stagger space-y-7">
             {data.pending.length > 0 && (
                 <section>
                     <SectionTitle>Waiting for confirmation</SectionTitle>
@@ -83,15 +84,28 @@ export function BalancesTab({ ctx }: { ctx: GroupContext }) {
             <section>
                 <SectionTitle>Balances</SectionTitle>
                 <Card className="divide-y divide-border">
-                    {members.map((m) => {
+                    {members.map((m, i) => {
                         const b = balanceOf.get(m.id) ?? 0;
+                        const width = `${(Math.abs(b) / maxBalance) * 50}%`;
                         return (
-                            <div key={m.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                                <Avatar name={m.name} src={m.avatarUrl} size="sm" muted={!!m.leftAt} />
-                                <span className="flex-1">
-                                    {m.id === me.id ? 'You' : m.name} {m.leftAt && <Badge>left</Badge>}
-                                </span>
-                                {b === 0 ? <span className="text-muted">settled</span> : <Amount value={b} currency={group.currency} />}
+                            <div key={m.id} className="px-4 py-3 text-sm">
+                                <div className="flex items-center gap-3">
+                                    <Avatar name={m.name} src={m.avatarUrl} size="sm" muted={!!m.leftAt} />
+                                    <span className="flex-1">
+                                        {m.id === me.id ? 'You' : m.name} {m.leftAt && <Badge>left</Badge>}
+                                    </span>
+                                    {b === 0 ? <span className="text-muted">settled</span> : <Amount value={b} currency={group.currency} />}
+                                </div>
+                                {/* Owed to the right of centre, owing to the left. */}
+                                <div className="relative mt-2 ml-11 h-1.5 rounded-full bg-surface-2" aria-hidden>
+                                    <span className="absolute top-0 left-1/2 h-full w-px bg-border" />
+                                    {b !== 0 && (
+                                        <span
+                                            className={b > 0 ? 'grow-x absolute top-0 left-1/2 h-full rounded-r-full bg-owed' : 'absolute top-0 right-1/2 h-full origin-right rounded-l-full bg-owe [animation:grow-x_0.9s_cubic-bezier(0.2,0.8,0.2,1)_backwards]'}
+                                            style={{ width, animationDelay: `${i * 0.05}s` }}
+                                        />
+                                    )}
+                                </div>
                             </div>
                         );
                     })}

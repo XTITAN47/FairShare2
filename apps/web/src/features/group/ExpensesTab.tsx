@@ -50,10 +50,13 @@ export function ExpensesTab({ ctx }: { ctx: GroupContext }) {
                     </Empty>
                 </Card>
             ) : (
-                <div className="space-y-5">
+                <div className="stagger space-y-5">
                     {sections.map((s) => (
                         <section key={s.month}>
-                            <h3 className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted uppercase">{s.month}</h3>
+                            <h3 className="mb-2 flex items-baseline justify-between px-1 text-xs font-semibold tracking-wide text-muted uppercase">
+                                {s.month}
+                                <span className="tabular normal-case">{money(s.items.reduce((t, e) => t + e.amount, 0), ctx.group.currency)}</span>
+                            </h3>
                             <Card className="divide-y divide-border overflow-hidden">
                                 {s.items.map((e) => (
                                     <ExpenseRow key={e.id} expense={e} ctx={ctx} onOpen={() => setOpenId(e.id)} />
@@ -80,11 +83,11 @@ function ExpenseRow({ expense: e, ctx, onOpen }: { expense: Expense; ctx: GroupC
     const involved = e.shares.some((s) => s.memberId === ctx.me.id) || e.payers.some((p) => p.memberId === ctx.me.id);
 
     return (
-        <button onClick={onOpen} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-surface-2">
+        <button onClick={onOpen} className="group flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-surface-2">
             <div className="w-9 shrink-0 text-center text-[11px] leading-tight text-subtle uppercase">{shortDate(e.date).replace(' ', '\n')}</div>
             <CategoryIcon category={e.category} />
             <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{e.description}</p>
+                <p className="truncate font-medium transition group-hover:text-brand">{e.description}</p>
                 <p className="truncate text-xs text-muted">
                     {payer} paid {money(e.amount, e.currency)}
                 </p>

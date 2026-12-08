@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { ArrowLeft, Plus, Settings2, UserPlus } from 'lucide-react';
+import { ArrowLeft, BarChart3, Plus, Settings2, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/button';
@@ -13,6 +13,7 @@ import { ApiError } from '../lib/api';
 import { money } from '../lib/format';
 import { useGroup } from '../lib/queries';
 import type { GroupDetail, Member } from '../lib/types';
+import { GroupBadge } from './HomePage';
 
 type Tab = 'expenses' | 'balances' | 'members';
 
@@ -77,22 +78,34 @@ export default function GroupPage() {
 
     return (
         <div className="animate-in">
-            <header className="pt-safe -mx-4 -mt-4 mb-5 bg-brand px-4 pt-3 pb-5 text-brand-fg md:mx-0 md:mt-0 md:rounded-3xl md:px-6 md:pt-5">
-                <div className="flex items-center justify-between">
-                    <Link to="/" className="-ml-2 rounded-lg p-2 hover:bg-white/10 md:hidden" aria-label="Back">
-                        <ArrowLeft className="h-5 w-5" />
+            <header className="pt-safe relative -mx-4 -mt-4 mb-5 overflow-hidden bg-linear-135 from-brand to-brand-deep px-4 pt-3 pb-5 text-brand-fg md:mx-0 md:mt-0 md:rounded-3xl md:px-6 md:pt-5 md:pb-6">
+                <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-white/10 blur-2xl [animation:drift_18s_ease-in-out_infinite_alternate]" />
+                <div className="relative flex items-center justify-between">
+                    <Link to="/" className="-ml-2 inline-flex items-center gap-1 rounded-lg p-2 text-sm font-semibold hover:bg-white/10" aria-label="Back">
+                        <ArrowLeft className="h-5 w-5" /> <span className="hidden md:inline">Home</span>
                     </Link>
                     <div className="ml-auto flex gap-1">
-                        <button onClick={() => setInviting(true)} className="rounded-lg p-2 hover:bg-white/10" aria-label="Invite people">
+                        <Link to={`/analysis?group=${groupId}`} className="rounded-lg p-2 hover:bg-white/10" aria-label="Analysis" title="Analysis">
+                            <BarChart3 className="h-5 w-5" />
+                        </Link>
+                        <button onClick={() => setInviting(true)} className="rounded-lg p-2 hover:bg-white/10" aria-label="Invite people" title="Invite people">
                             <UserPlus className="h-5 w-5" />
                         </button>
-                        <button onClick={() => setSettings(true)} className="rounded-lg p-2 hover:bg-white/10" aria-label="Group settings">
+                        <button onClick={() => setSettings(true)} className="rounded-lg p-2 hover:bg-white/10" aria-label="Group settings" title="Group settings">
                             <Settings2 className="h-5 w-5" />
                         </button>
                     </div>
                 </div>
-                <h1 className="mt-1 text-2xl font-semibold tracking-tight">{group!.name}</h1>
-                <div className="mt-2 flex items-center gap-2">
+                <div className="relative mt-2 flex items-center gap-3">
+                    <span className="pop-in rounded-xl ring-2 ring-white/30">
+                        <GroupBadge group={group!} />
+                    </span>
+                    <div className="min-w-0">
+                        <h1 className="truncate font-display text-2xl font-bold tracking-tight md:text-[28px]">{group!.name}</h1>
+                        {group!.description && <p className="truncate text-sm opacity-80">{group!.description}</p>}
+                    </div>
+                </div>
+                <div className="relative mt-3 flex items-center gap-2">
                     <div className="flex -space-x-2">
                         {active.slice(0, 5).map((m) => (
                             <span key={m.id} className="rounded-full ring-2 ring-brand">
@@ -100,30 +113,40 @@ export default function GroupPage() {
                             </span>
                         ))}
                     </div>
-                    <span className="text-sm opacity-80">{active.length} members</span>
+                    <span className="text-sm opacity-85">
+                        {active.length} {active.length === 1 ? 'member' : 'members'}
+                    </span>
                     {group!.archived && <Badge>Archived</Badge>}
                 </div>
-                <div className="mt-4 rounded-2xl bg-black/10 px-4 py-3 dark:bg-black/25">
-                    <p className="text-sm opacity-80">Your balance</p>
-                    <p className="text-xl font-semibold tabular">
-                        {me.balance === 0 ? "You're all settled" : me.balance > 0 ? `You get back ${money(me.balance, group!.currency)}` : `You owe ${money(me.balance, group!.currency)}`}
-                    </p>
+                <div className="relative mt-4 flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-black/15 px-4 py-3 backdrop-blur-sm dark:bg-black/25">
+                    <div>
+                        <p className="text-sm opacity-85">Your balance</p>
+                        <p className="font-display text-2xl font-bold tabular">
+                            {me.balance === 0 ? "You're all settled" : me.balance > 0 ? `You get back ${money(me.balance, group!.currency)}` : `You owe ${money(me.balance, group!.currency)}`}
+                        </p>
+                    </div>
+                    {me.balance !== 0 && tab !== 'balances' && (
+                        <button onClick={() => setTab('balances')} className="h-9 rounded-full bg-brand-fg px-4 text-sm font-bold text-brand transition hover:brightness-110">
+                            {me.balance < 0 ? 'Settle up' : 'See who owes'}
+                        </button>
+                    )}
                 </div>
             </header>
 
-            <div role="tablist" aria-label="Group sections" className="sticky top-0 z-10 -mx-4 mb-4 flex gap-1 border-b border-border bg-bg/90 px-4 backdrop-blur md:mx-0 md:px-0">
-                {(['expenses', 'balances', 'members'] as const).map((t) => (
-                    <button
-                        key={t}
-                        role="tab"
-                        aria-selected={tab === t}
-                        onClick={() => setTab(t)}
-                        className={clsx('relative px-3 py-3 text-sm font-medium capitalize transition', tab === t ? 'text-brand' : 'text-muted hover:text-fg')}
-                    >
-                        {t}
-                        {tab === t && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand" />}
-                    </button>
-                ))}
+            <div role="tablist" aria-label="Group sections" className="sticky top-0 z-10 -mx-4 mb-4 bg-bg/90 px-4 py-2 backdrop-blur md:mx-0 md:px-0">
+                <div className="flex gap-1 rounded-2xl border border-border bg-surface p-1">
+                    {(['expenses', 'balances', 'members'] as const).map((t) => (
+                        <button
+                            key={t}
+                            role="tab"
+                            aria-selected={tab === t}
+                            onClick={() => setTab(t)}
+                            className={clsx('flex-1 rounded-xl px-3 py-2 text-sm font-semibold capitalize transition', tab === t ? 'bg-brand text-brand-fg shadow-sm' : 'text-muted hover:bg-surface-2 hover:text-fg')}
+                        >
+                            {t}
+                        </button>
+                    ))}
+                </div>
             </div>
 
             {tab === 'expenses' && <ExpensesTab ctx={ctx} />}
@@ -133,7 +156,7 @@ export default function GroupPage() {
             {!group!.archived && tab === 'expenses' && (
                 <Link
                     to={`/groups/${groupId}/expenses/new`}
-                    className="fixed right-4 bottom-24 z-20 inline-flex h-14 items-center gap-2 rounded-2xl bg-brand px-5 font-semibold text-brand-fg shadow-pop transition hover:brightness-110 md:right-10 md:bottom-10"
+                    className="fixed right-10 bottom-10 z-20 hidden h-14 items-center gap-2 rounded-2xl bg-brand px-5 font-semibold text-brand-fg shadow-pop transition hover:-translate-y-0.5 hover:brightness-110 md:inline-flex"
                 >
                     <Plus className="h-5 w-5" /> Add expense
                 </Link>
