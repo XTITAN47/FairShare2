@@ -80,6 +80,32 @@ describe('email and password', () => {
         expect(a.body.message).toBe(b.body.message);
         await api().post('/api/v1/auth/login').send({ email: 'ASHA@example.com', password: 'correct horse 1' }).expect(200);
     });
+
+    it('locks an account after 10 wrong passwords, whatever IP they come from', async () => {
+        const email = 'locked@example.com';
+        await api().post('/api/v1/auth/register').send({ name: 'Lock', email, password: 'right password 1' }).expect(201);
+        for (let i = 0; i < 10; i++) {
+            await api()
+                .post('/api/v1/auth/login')
+                .set('cf-connecting-ip', `198.51.100.${i}`)
+                .send({ email, password: 'wrong password 1' })
+                .expect(401);
+        }
+        const blocked = await api().post('/api/v1/auth/login').send({ email, password: 'right password 1' }).expect(429);
+        expect(blocked.body.code).toBe('TOO_MANY_ATTEMPTS');
+        // Other accounts are unaffected.
+        await api().post('/api/v1/auth/login').send({ email: 'asha@example.com', password: 'correct horse 1' }).expect(200);
+    });
+});
+
+describe('client IP behind proxies', () => {
+    it('uses the visitor address from Vercel or Cloudflare, not the proxy', async () => {
+        const live = (headers: Record<string, string>) => api().get('/api/v1/health/live').set(headers).expect(200).then((r) => r.body.ip as string);
+        expect(await live({ 'x-vercel-id': 'bom1::abc', 'x-vercel-forwarded-for': '203.0.113.9', 'cf-connecting-ip': '43.205.111.203' })).toBe('203.0.113.9');
+        expect(await live({ 'cf-connecting-ip': '203.0.113.10', 'x-forwarded-for': '1.2.3.4, 203.0.113.10' })).toBe('203.0.113.10');
+        // Without x-vercel-id the Vercel header is ignored.
+        expect(await live({ 'x-vercel-forwarded-for': '6.6.6.6', 'cf-connecting-ip': '203.0.113.11' })).toBe('203.0.113.11');
+    });
 });
 
 describe('sessions and refresh tokens', () => {

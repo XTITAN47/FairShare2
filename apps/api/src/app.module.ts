@@ -1,9 +1,10 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { setAuthRateLimit } from './auth/auth.controller';
 import { AuthModule } from './auth/auth.module';
+import { ClientIpThrottlerGuard } from './common/client-ip';
 import { ConfigModule } from './config/config.module';
 import { Env, loadEnv } from './config/env';
 import { FeaturesModule } from './features.module';
@@ -41,7 +42,7 @@ export class AppModule {
                 FeaturesModule
             ],
             controllers: [HealthController],
-            providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
+            providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }]
         };
     }
 }

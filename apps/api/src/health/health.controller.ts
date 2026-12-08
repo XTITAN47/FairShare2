@@ -4,6 +4,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../common/current-user';
 import { ENV, Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
+import { clientIp } from '../common/client-ip';
 
 @Public()
 @SkipThrottle()
@@ -29,14 +30,8 @@ export class HealthController {
     /** Liveness: the process is up. Doesn't touch the database, so a DB blip doesn't restart every instance. */
     @Get('health/live')
     live(@Req() req: Request) {
-        // The caller's own address as the API sees it: used to check the proxy settings.
-        const h = (k: string) => req.headers[k] as string | undefined;
-        return {
-            status: 'ok',
-            ip: req.ip,
-            // Temporary: forwarding headers, to set up client-IP detection behind Render/Vercel.
-            chain: { xff: h('x-forwarded-for'), cf: h('cf-connecting-ip'), trueClient: h('true-client-ip'), real: h('x-real-ip'), vercel: h('x-vercel-forwarded-for'), vercelId: !!h('x-vercel-id') }
-        };
+        // The caller's own address as rate limits see it: used to check the proxy setup.
+        return { status: 'ok', ip: clientIp(req) };
     }
 
     /** What the apps need before signing in: minimum native version and feature flags. */
