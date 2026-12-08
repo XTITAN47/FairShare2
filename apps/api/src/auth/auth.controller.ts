@@ -63,13 +63,7 @@ export class AuthController {
     private async respond(req: Request, res: Response, tokens: IssuedTokens & { isNewUser?: boolean }) {
         const native = this.isNative(req);
         if (!native) {
-            res.cookie(REFRESH_COOKIE, tokens.refreshToken, {
-                httpOnly: true,
-                secure: this.env.NODE_ENV === 'production' || this.env.AUTH_COOKIE_SAMESITE === 'none',
-                sameSite: this.env.AUTH_COOKIE_SAMESITE,
-                path: COOKIE_PATH,
-                maxAge: this.env.REFRESH_TOKEN_TTL_DAYS * 86_400_000
-            });
+            res.cookie(REFRESH_COOKIE, tokens.refreshToken, { ...this.cookieOptions(), maxAge: this.env.REFRESH_TOKEN_TTL_DAYS * 86_400_000 });
         }
         const user = await this.users.profile(tokens.userId);
         return {
@@ -81,8 +75,18 @@ export class AuthController {
         };
     }
 
+    private cookieOptions() {
+        return {
+            httpOnly: true,
+            secure: this.env.NODE_ENV === 'production' || this.env.AUTH_COOKIE_SAMESITE === 'none',
+            sameSite: this.env.AUTH_COOKIE_SAMESITE,
+            path: COOKIE_PATH
+        } as const;
+    }
+
+    /** Browsers only drop a cookie when the attributes match the ones it was set with. */
     private clearCookie(res: Response) {
-        res.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
+        res.clearCookie(REFRESH_COOKIE, this.cookieOptions());
     }
 
     @Public()

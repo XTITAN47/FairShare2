@@ -44,6 +44,8 @@ const envSchema = z
         RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).default(300),
         /** Sign-in, sign-up and password attempts per minute per IP. */
         AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(10),
+        /** Proxies in front of the API that add X-Forwarded-For (Render = 1; Vercel rewrite + Render = 2). */
+        TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
         LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional()
     })
     .superRefine((env, ctx) => {

@@ -21,7 +21,8 @@ describe('app foundation', () => {
     });
 
     it('answers liveness and app config without signing in', async () => {
-        await request(app.getHttpServer()).get('/api/v1/health/live').expect(200, { status: 'ok' });
+        const live = await request(app.getHttpServer()).get('/api/v1/health/live').set('X-Forwarded-For', '203.0.113.7').expect(200);
+        expect(live.body).toEqual({ status: 'ok', ip: '203.0.113.7' });
         const res = await request(app.getHttpServer()).get('/api/v1/config').expect(200);
         expect(res.body).toEqual({ minAppVersion: '2.0.0', features: [] });
     });

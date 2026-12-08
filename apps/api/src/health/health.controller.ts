@@ -1,4 +1,5 @@
-import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Inject, Req, ServiceUnavailableException } from '@nestjs/common';
+import type { Request } from 'express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../common/current-user';
 import { ENV, Env } from '../config/env';
@@ -27,8 +28,9 @@ export class HealthController {
 
     /** Liveness: the process is up. Doesn't touch the database, so a DB blip doesn't restart every instance. */
     @Get('health/live')
-    live() {
-        return { status: 'ok' };
+    live(@Req() req: Request) {
+        // The caller's own address as the API sees it: used to check the proxy settings.
+        return { status: 'ok', ip: req.ip };
     }
 
     /** What the apps need before signing in: minimum native version and feature flags. */

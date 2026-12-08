@@ -14,7 +14,8 @@ export function configureApp(app: INestApplication, reporter = new ErrorReporter
     const express = app as NestExpressApplication;
 
     express.useLogger(app.get(Logger));
-    express.set('trust proxy', 1);
+    // Rate limits key on req.ip, so it must be the person's address, not a proxy's.
+    express.set('trust proxy', env.TRUST_PROXY_HOPS);
     express.disable('x-powered-by');
     express.useBodyParser('json', { limit: '200kb' });
 
