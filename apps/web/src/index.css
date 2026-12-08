@@ -7,23 +7,27 @@
     --font-sans: 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, Roboto, 'Noto Sans', sans-serif;
 
     /* Semantic colours. Light values here, dark overrides below. */
-    --color-bg: #f6f7f6;
+    --font-display: 'Sora', 'Inter', 'Segoe UI Variable', system-ui, sans-serif;
+
+    /* Midnight theme. Light values here, dark overrides below. */
+    --color-bg: #f7f8fb;
     --color-surface: #ffffff;
-    --color-surface-2: #f0f2f1;
-    --color-border: #e2e6e4;
-    --color-fg: #14201c;
-    --color-muted: #5f6d68;
-    --color-subtle: #8a9692;
+    --color-surface-2: #f3f4f9;
+    --color-border: #e3e6ee;
+    --color-fg: #0e1220;
+    --color-muted: #5a6274;
+    --color-subtle: #868d9c;
 
-    --color-brand: #0f766e;
+    --color-brand: #5b4bdb;
     --color-brand-fg: #ffffff;
-    --color-brand-soft: #ccfbf1;
-    --color-brand-ink: #115e59;
+    --color-brand-soft: #ecebfd;
+    --color-brand-ink: #4a3bc4;
+    --color-brand-deep: #3e2fb8;
 
-    --color-owed: #047857; /* you get money back */
-    --color-owed-soft: #d1fae5;
-    --color-owe: #be123c; /* you need to pay */
-    --color-owe-soft: #ffe4e6;
+    --color-owed: #0a8a66; /* you get money back */
+    --color-owed-soft: #d9f5ec;
+    --color-owe: #b45309; /* you need to pay */
+    --color-owe-soft: #fdf0dc;
     --color-warn: #b45309;
     --color-warn-soft: #fef3c7;
 
@@ -48,23 +52,24 @@
 }
 
 .dark {
-    --color-bg: #0b1210;
-    --color-surface: #121b18;
-    --color-surface-2: #18231f;
-    --color-border: #243430;
-    --color-fg: #e6efec;
-    --color-muted: #9aaba5;
-    --color-subtle: #6e807a;
+    --color-bg: #0b0d12;
+    --color-surface: #12151d;
+    --color-surface-2: #181c26;
+    --color-border: #222838;
+    --color-fg: #f2f4f8;
+    --color-muted: #a3acba;
+    --color-subtle: #7a8394;
 
-    --color-brand: #2dd4bf;
-    --color-brand-fg: #04201c;
-    --color-brand-soft: #123a35;
-    --color-brand-ink: #5eead4;
+    --color-brand: #8e7dff;
+    --color-brand-fg: #0b0d12;
+    --color-brand-soft: #211d3d;
+    --color-brand-ink: #a99cff;
+    --color-brand-deep: #7565f0;
 
-    --color-owed: #34d399;
-    --color-owed-soft: #0f2e24;
-    --color-owe: #fb7185;
-    --color-owe-soft: #3a1520;
+    --color-owed: #5ee0b5;
+    --color-owed-soft: #12302a;
+    --color-owe: #ffb547;
+    --color-owe-soft: #33270f;
     --color-warn: #fbbf24;
     --color-warn-soft: #3a2a0c;
 
@@ -89,6 +94,100 @@
     textarea,
     button {
         font: inherit;
+    }
+}
+
+/* Motion. Everything below is switched off for people who ask for less motion. */
+@keyframes grow-y {
+    from { transform: scaleY(0); }
+}
+@keyframes grow-x {
+    from { transform: scaleX(0); }
+}
+@keyframes pop {
+    from { opacity: 0; transform: scale(0.3); }
+}
+@keyframes draw {
+    from { clip-path: inset(-20px 100% -20px -20px); }
+    to { clip-path: inset(-20px -20px -20px -20px); }
+}
+@keyframes rise {
+    from { opacity: 0; transform: translateY(16px); }
+}
+@keyframes drift {
+    50% { transform: translate(70px, 40px) scale(1.12); }
+    100% { transform: translate(-40px, 80px) scale(0.95); }
+}
+@keyframes bob {
+    50% { transform: translateY(-10px); }
+}
+@keyframes flow {
+    from { left: 0; opacity: 0; }
+    12%, 88% { opacity: 1; }
+    to { left: 100%; opacity: 0; }
+}
+@keyframes marquee {
+    to { transform: translateX(-50%); }
+}
+@keyframes shimmer {
+    to { background-position: 200% 0; }
+}
+@property --sweep {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 1;
+}
+@keyframes sweep {
+    from { --sweep: 0; }
+}
+@utility grow-y {
+    transform-origin: bottom;
+    animation: grow-y 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@utility grow-x {
+    transform-origin: left;
+    animation: grow-x 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@utility pop-in {
+    animation: pop 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+@utility draw-in {
+    animation: draw 0.8s ease-out backwards;
+}
+@utility rise {
+    animation: rise 0.5s ease-out backwards;
+}
+@utility stagger {
+    & > * {
+        animation: rise 0.5s ease-out backwards;
+    }
+    & > *:nth-child(2) { animation-delay: 0.06s; }
+    & > *:nth-child(3) { animation-delay: 0.12s; }
+    & > *:nth-child(4) { animation-delay: 0.18s; }
+    & > *:nth-child(5) { animation-delay: 0.24s; }
+    & > *:nth-child(n + 6) { animation-delay: 0.3s; }
+}
+@utility lift {
+    transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+    &:hover {
+        transform: translateY(-3px);
+        border-color: var(--color-brand);
+        box-shadow: var(--shadow-pop);
+    }
+}
+@utility donut-sweep {
+    mask: conic-gradient(#000 calc(var(--sweep) * 360deg), transparent 0);
+    animation: sweep 1.2s cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+}
+@utility font-display {
+    font-family: var(--font-display);
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 1ms !important;
+        animation-delay: 0s !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 1ms !important;
     }
 }
 
