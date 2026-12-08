@@ -2,13 +2,8 @@
   "name": "fairshare",
   "version": "2.0.0-alpha",
   "description": "FairShare: split expenses with friends",
-  "main": "index.js",
   "scripts": {
-    "dev": "concurrently \"npm run server\" \"npm run client\"",
-    "start": "concurrently \"npm run server\" \"npm run client\"",
-    "server": "cd server && npm run dev",
-    "client": "cd client && npm run dev",
-    "install-all": "npm install && cd server && npm install && cd ../client && npm install",
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w @fairshare/api\" \"npm run dev -w @fairshare/web\"",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
@@ -18,14 +13,10 @@
     "expense",
     "sharing",
     "splitwise-alternative",
-    "graph",
-    "algorithms"
+    "upi"
   ],
   "author": "",
   "license": "MIT",
-  "dependencies": {
-    "concurrently": "^8.0.1"
-  },
   "private": true,
   "workspaces": [
     "packages/*",
@@ -36,6 +27,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "concurrently": "^8.0.1",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "typescript": "^5.9.3",
