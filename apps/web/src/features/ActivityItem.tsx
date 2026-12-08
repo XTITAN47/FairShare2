@@ -44,11 +44,14 @@ function describe(a: Activity): { icon: ReactNode; text: ReactNode } {
     }
 }
 
+const tint = (type: string) =>
+    type.startsWith('payment.') ? 'bg-owed-soft text-owed' : type.startsWith('expense.') || type.startsWith('comment.') ? 'bg-brand-soft text-brand-ink' : 'bg-surface-2 text-muted';
+
 export function ActivityItem({ activity, showGroup }: { activity: Activity; showGroup?: boolean }) {
     const { icon, text } = describe(activity);
     return (
         <li className="flex gap-3 py-3">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
+            <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full [&>svg]:h-4 [&>svg]:w-4 ${tint(activity.type)}`}>{icon}</span>
             <div className="min-w-0 text-sm">
                 <p className="leading-snug">{text}</p>
                 <p className="mt-0.5 text-xs text-subtle">
