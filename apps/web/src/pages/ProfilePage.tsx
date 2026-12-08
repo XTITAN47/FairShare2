@@ -134,7 +134,7 @@ function Row({ label, value, children }: { label: string; value: string; childre
 
 function describeDevice(ua: string | null) {
     if (!ua) return 'Unknown device';
-    if (/FairShare Android|Android/i.test(ua)) return 'Android';
+    if (/Android/i.test(ua)) return 'Android';
     if (/Windows/i.test(ua)) return /Tauri|FairShare Windows/i.test(ua) ? 'Windows app' : 'Windows · browser';
     if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad';
     if (/Mac OS/i.test(ua)) return 'Mac · browser';

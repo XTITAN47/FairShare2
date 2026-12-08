@@ -10,7 +10,7 @@ export interface GoogleIdentity {
     picture?: string;
 }
 
-/** Verifies Google ID tokens from the web button and the Android Credential Manager. */
+/** Verifies Google ID tokens from the web Google button. */
 @Injectable()
 export class GoogleVerifier {
     private readonly client = new OAuth2Client();

@@ -25,7 +25,7 @@ let prisma: PrismaService;
 let sms: ConsoleSmsSender;
 let mail: ConsoleEmailSender;
 const api = () => request(app.getHttpServer());
-const native = { 'x-fairshare-client': 'android' };
+const native = { 'x-fairshare-client': 'windows' };
 
 const lastCode = (phone: string) => [...sms.outbox].reverse().find((m) => m.phone === phone)!.code;
 const lastLink = (to: string, path: string) => {
@@ -142,11 +142,11 @@ describe('sessions and refresh tokens', () => {
     });
 
     it('lists devices and signs one out', async () => {
-        const a = await api().post('/api/v1/auth/login').set(native).set('User-Agent', 'FairShare Android').send({ email: 'asha@example.com', password: 'correct horse 1' });
+        const a = await api().post('/api/v1/auth/login').set(native).set('User-Agent', 'FairShare Windows').send({ email: 'asha@example.com', password: 'correct horse 1' });
         const b = await api().post('/api/v1/auth/login').set(native).set('User-Agent', 'FairShare Windows').send({ email: 'asha@example.com', password: 'correct horse 1' });
         const list = await api().get('/api/v1/auth/sessions').set({ Authorization: `Bearer ${a.body.accessToken}` }).expect(200);
         const current = list.body.find((s: { current: boolean }) => s.current);
-        expect(current.userAgent).toBe('FairShare Android');
+        expect(current.userAgent).toBe('FairShare Windows');
         const other = list.body.find((s: { userAgent: string }) => s.userAgent === 'FairShare Windows');
 
         await api().delete(`/api/v1/auth/sessions/${other.id}`).set({ Authorization: `Bearer ${a.body.accessToken}` }).expect(200);

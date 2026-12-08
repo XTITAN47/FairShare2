@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
-    "icons": "tauri icon ../mobile/assets/logo.png"
+    "icons": "tauri icon assets/logo.png"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"

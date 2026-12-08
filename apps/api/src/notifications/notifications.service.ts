@@ -3,7 +3,6 @@ import { SERVER_EVENTS } from '@fairshare/shared';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
-import { PushService } from './push.service';
 
 export interface NotifyInput {
     type: string;
@@ -18,8 +17,7 @@ export class NotificationsService {
 
     constructor(
         private readonly prisma: PrismaService,
-        private readonly realtime: RealtimeGateway,
-        private readonly push: PushService
+        private readonly realtime: RealtimeGateway
     ) {}
 
     /** Stores an in-app notification and pushes it to the user's open sockets. Never throws. */
@@ -42,10 +40,6 @@ export class NotificationsService {
         } catch (err) {
             this.logger.warn(`notification failed: ${(err as Error).message}`);
         }
-        // Phones with the app closed still hear about it. Not awaited: requests should not wait on FCM.
-        this.push
-            .send(unique, { title: input.title, body: input.body, data: { type: input.type, ...input.data } })
-            .catch((err: Error) => this.logger.warn(`push failed: ${err.message}`));
     }
 
     async list(userId: string, cursor: string | undefined, limit: number) {

@@ -25,4 +25,4 @@ CI (`.github/workflows/windows.yml`) builds both installers on every tag and upl
 
 The WebView origin on Windows is `http://tauri.localhost`, which the API already allows for native clients.
 
-Icons are generated from `apps/mobile/assets/logo.png` with `npm run icons -w @fairshare/desktop`.
+Icons are generated from `apps/desktop/assets/logo.png` with `npm run icons -w @fairshare/desktop`.

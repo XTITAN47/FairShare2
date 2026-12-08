@@ -11,7 +11,7 @@ export default defineConfig({
         react(),
         tailwindcss(),
         VitePWA({
-            // Registered from main.tsx, and only in browsers (the Android/Windows shells ship the files locally).
+            // Registered from main.tsx, and only in browsers (the Windows app ships the files locally).
             injectRegister: null,
             registerType: 'prompt',
             includeAssets: ['icon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
@@ -39,7 +39,7 @@ export default defineConfig({
                 // App shell only. API data is kept by the query cache (cleared on sign-out), never by the service worker.
                 globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
                 // Native-only code never runs in a browser.
-                globIgnores: ['**/android-*.js', '**/windows-*.js'],
+                globIgnores: ['**/windows-*.js'],
                 navigateFallback: '/index.html',
                 navigateFallbackDenylist: [/^\/api\//],
                 cleanupOutdatedCaches: true

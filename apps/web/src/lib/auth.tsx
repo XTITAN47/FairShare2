@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { acceptSession, api, clearSession, getAccessToken, onSessionChange, refreshSession, type AuthResponse, type Profile } from './api';
 import { cachedProfile } from './offline';
-import { beforeSignOut, isNative, refreshStore } from './platform';
+import { isNative, refreshStore } from './platform';
 
 interface AuthState {
     user: Profile | null;
@@ -45,7 +45,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const signOut = useCallback(async () => {
-        await Promise.all([...beforeSignOut].map((fn) => fn()));
         const token = isNative() ? await refreshStore.get() : undefined;
         await api('/auth/logout', { method: 'POST', body: token ? { refreshToken: token } : {}, auth: false }).catch(() => undefined);
         await clearSession();

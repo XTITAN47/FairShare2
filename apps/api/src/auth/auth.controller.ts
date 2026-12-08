@@ -54,10 +54,10 @@ export class AuthController {
         return { userAgent: req.headers['user-agent'], ip: req.ip };
     }
 
-    /** Android and Windows apps keep the refresh token in secure storage; browsers get an httpOnly cookie. */
+    /** The Windows app keeps the refresh token in secure storage; browsers get an httpOnly cookie. */
     private isNative(req: Request) {
         const client = req.headers['x-fairshare-client'];
-        return client === 'android' || client === 'windows' || client === 'ios';
+        return client === 'windows';
     }
 
     private async respond(req: Request, res: Response, tokens: IssuedTokens & { isNewUser?: boolean }) {

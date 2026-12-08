@@ -30,13 +30,11 @@ const envSchema = z
         EMAIL_PROVIDER: z.enum(['console', 'resend']).default('console'),
         RESEND_API_KEY: z.string().optional(),
         EMAIL_FROM: z.string().default('FairShare <no-reply@example.com>'),
-        /** Firebase service account JSON (raw or base64) for Android push. Optional. */
-        FCM_SERVICE_ACCOUNT: z.string().optional(),
         SENTRY_DSN: z.string().url().optional().or(z.literal('').transform(() => undefined)),
         SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
         /** Shown in error reports and /health, e.g. the git sha. */
         RELEASE: z.string().default('dev'),
-        /** Android/Windows builds older than this are asked to update. */
+        /** Windows builds older than this are asked to update. */
         MIN_APP_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/, 'use x.y.z').default('2.0.0'),
         /** Comma-separated feature flags the apps can read from GET /config. */
         FEATURES: list,

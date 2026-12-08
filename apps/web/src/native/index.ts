@@ -6,13 +6,11 @@ import { getPlatform } from '../lib/platform';
 export type AppRouter = ReturnType<typeof createBrowserRouter>;
 
 /**
- * Native glue for the Android (Capacitor) and Windows (Tauri) builds of the same web app.
+ * Native glue for the Windows (Tauri) build of the same web app.
  * Loaded lazily, so browsers never download any of it.
  */
 export async function startNative(router: AppRouter) {
-    const platform = getPlatform();
-    if (platform === 'android') (await import('./android')).start(router);
-    if (platform === 'windows') (await import('./windows')).start(router);
+    if (getPlatform() === 'windows') (await import('./windows')).start(router);
     void checkVersion();
 }
 

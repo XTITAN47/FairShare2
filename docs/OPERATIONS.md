@@ -9,7 +9,6 @@ How to deploy, watch, back up and roll back the new stack, and how to move users
 | API (`apps/api`) | Docker image (`apps/api/Dockerfile`) on a Render web service | Stateless; scale by adding instances. Socket.io works across one instance; more than one needs sticky sessions or the Redis adapter (roadmap). |
 | Database | Neon Postgres | All money is integer paise; migrations in `apps/api/prisma/migrations`. |
 | Web app (`apps/web`) | Vercel (`apps/web/vercel.json`) | Forwards `/api/v1/*` to the API so the sign-in cookie is first-party; SPA rewrite to `index.html`; `/assets/*` immutable, `/sw.js` no-cache. |
-| Android (`apps/mobile`) | APK/AAB from `.github/workflows/android.yml` | Play Store upload is manual for now. |
 | Windows (`apps/desktop`) | NSIS/MSI from `.github/workflows/windows.yml` | Attached to the GitHub release on `v*` tags. |
 | Legacy v1 | git tag `v1-legacy` | Removed from the main branch; its MongoDB data is moved with the import below. |
 
@@ -22,7 +21,7 @@ production. `apps/api/.env.example` lists them all. The ones that matter most:
 - `DATABASE_URL`, `DATABASE_POOL_SIZE` (instances × pool must stay under the database's connection limit).
 - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` (≥ 32 chars; rotating the refresh secret signs everyone out).
 - `APP_URL`, `CORS_ORIGINS`, `AUTH_COOKIE_SAMESITE=none` when the web app and API are on different sites.
-- `GOOGLE_CLIENT_IDS`, `SMS_PROVIDER` + keys, `EMAIL_PROVIDER` + keys, `FCM_SERVICE_ACCOUNT`.
+- `GOOGLE_CLIENT_IDS`, `SMS_PROVIDER` + keys, `EMAIL_PROVIDER` + keys.
 - `SENTRY_DSN`, `RELEASE`, `MIN_APP_VERSION`, `FEATURES`, `RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`.
 
 Web build variables: `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, and `VITE_APP_VERSION` for native builds.
@@ -35,7 +34,7 @@ Web build variables: `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, and `VITE_APP_VERS
    `GET /api/v1/health/live`.
 3. On `SIGTERM` the API stops accepting connections, finishes requests in flight, flushes error reports and
    exits; keep-alive is 65 s so load balancers never reuse a closed socket.
-4. Native releases: tag `vX.Y.Z`; CI builds and attaches the Android and Windows packages. If the API needs
+4. Native releases: tag `vX.Y.Z`; CI builds and attaches the Windows installers. If the API needs
    a newer app, raise `MIN_APP_VERSION` and old apps show an "update the app" notice.
 
 **Migrations must be backwards compatible with the previous release** (add columns as nullable or with a

@@ -209,6 +209,7 @@ Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth
 - `docs/OPERATIONS.md`: configuration, deploys and backwards-compatible migrations, alerts, backups with a monthly restore drill, the v1 → v2 cut-over with rehearsal and rollback, incident playbooks.
 - Tests: 46 API, 25 web, 23 shared, all green. Not run here: the k6 test (needs a staging deploy) and the Docker build (no Docker on this machine); both run on the first staging deploy.
 - After launch: production runs on Render (API, Docker) + Vercel (web, proxying `/api/v1` for a first-party sign-in cookie) + Neon Postgres. The `render.yaml` blueprint and the legacy `client/` and `server/` apps were removed from the main branch; the v1 code lives on under the `v1-legacy` git tag.
+- Android dropped (2026-12-08): the product ships as the web app (installable PWA) plus the Windows app. `apps/mobile`, its CI workflow, the Android code in the web app and FCM push in the API were removed; the `PushSubscription` table stays for future web push. The Android work above remains in git history.
 
 ## 5. Future roadmap
 
@@ -218,7 +219,7 @@ Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth
 - Invite QR code (the invite link is there; the QR is a rendering of it) and WhatsApp share.
 - Email OTP / magic link as a passwordless option next to phone OTP.
 - Itemised bill splitting (split by line item, tax and tip shared pro rata).
-- Web push for the PWA (Android has FCM already).
+- Web push for the PWA.
 - Redis adapter for Socket.io and a shared rate-limit store, needed once the API runs more than one instance.
 
 **Next releases**

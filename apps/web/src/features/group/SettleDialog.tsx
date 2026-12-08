@@ -8,7 +8,6 @@ import { Dialog } from '../../components/ui/dialog';
 import { Field, FormError, Input, Select } from '../../components/ui/field';
 import { Segmented } from '../../components/ui/misc';
 import { errorMessage } from '../../lib/api';
-import { getPlatform } from '../../lib/platform';
 import { amountInput, money, parseAmount } from '../../lib/format';
 import { paymentApi, useInvalidateGroup } from '../../lib/queries';
 import type { GroupContext } from '../../pages/GroupPage';
@@ -119,12 +118,7 @@ export function SettleDialog({ ctx, draft, onClose }: { ctx: GroupContext; draft
                     <div className="space-y-2">
                         <a
                             href={upiLink}
-                            onClick={(e) => {
-                                // The Android WebView won't follow upi:// links itself; hand them to the UPI app.
-                                if (getPlatform() === 'android') {
-                                    e.preventDefault();
-                                    void import('../../native/android').then((m) => m.openUpi(upiLink));
-                                }
+                            onClick={() => {
                                 setTimeout(() => record.mutate(), 400);
                             }}
                             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand font-semibold text-brand-fg hover:brightness-110"

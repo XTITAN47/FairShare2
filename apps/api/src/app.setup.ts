@@ -23,8 +23,8 @@ export function configureApp(app: INestApplication, reporter = new ErrorReporter
     // Lists of expenses and activity compress ~5x; small responses are left alone.
     app.use(compression({ threshold: 1024 }));
     app.use(cookieParser());
-    // Native apps (Capacitor/Tauri) and curl send no Origin or their own scheme.
-    const nativeOrigins = ['capacitor://localhost', 'http://localhost', 'https://localhost', 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
+    // The Windows app (Tauri) and curl send no Origin or their own scheme.
+    const nativeOrigins = ['http://localhost', 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
     const localDev = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
     const warned = new Set<string>();
     app.enableCors({
