@@ -2,7 +2,7 @@ name: Windows
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']  # releases like v2.1.0, not v1-legacy
   workflow_dispatch:
   pull_request:
     paths: ['apps/desktop/**', 'apps/web/src/native/**']
@@ -17,8 +17,8 @@ jobs:
     env:
       VITE_API_URL: ${{ vars.VITE_API_URL }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
