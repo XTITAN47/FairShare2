@@ -148,7 +148,11 @@ function GroupAnalysis({ groupId }: { groupId: string }) {
                         members={g.members}
                         me={me}
                         currency={currency}
-                        simplified={balances.data.plan.map((p) => ({ from: p.fromMemberId, to: p.toMemberId, amount: p.amount }))}
+                        simplified={balances.data.plan.map((p) => ({
+                            from: p.fromMemberId,
+                            to: p.toMemberId,
+                            amount: p.amount
+                        }))}
                         all={pairwiseDebts(expenses, payments.data ?? [])}
                     />
                     <CategoryDonut expenses={expenses} currency={currency} />
@@ -171,9 +175,9 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone?: 'owe
 
 function ChartCard({ title, info, action, children, className }: { title: string; info: string; action?: ReactNode; children: ReactNode; className?: string }) {
     return (
-        <Card className={clsx('flex flex-col p-5', className)}>
-            <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className="font-semibold">{title}</h2>
+        <Card className={clsx('flex min-w-0 flex-col p-5', className)}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <h2 className="font-semibold whitespace-nowrap">{title}</h2>
                 {action}
             </div>
             <div className="flex-1">{children}</div>
@@ -186,45 +190,105 @@ function ChartCard({ title, info, action, children, className }: { title: string
 
 /* ---------- Debt graph ---------- */
 
-const W = 420;
-const H = 300;
+const NODE_R = 26;
+
+/** Point and direction on a quadratic curve at t. */
+function onCurve(s: Pt, c: Pt, e: Pt, t: number) {
+    const u = 1 - t;
+    return {
+        x: u * u * s.x + 2 * u * t * c.x + t * t * e.x,
+        y: u * u * s.y + 2 * u * t * c.y + t * t * e.y,
+        dx: 2 * u * (c.x - s.x) + 2 * t * (e.x - c.x),
+        dy: 2 * u * (c.y - s.y) + 2 * t * (e.y - c.y)
+    };
+}
+type Pt = { x: number; y: number };
+
+// A soft outline in the card colour so labels stay readable where a line passes behind them.
+const halo = {
+    paintOrder: 'stroke',
+    stroke: 'var(--color-surface)',
+    strokeWidth: 4,
+    strokeLinejoin: 'round'
+} as const;
 
 function DebtGraph({ members, me, currency, simplified, all }: { members: Member[]; me: string; currency: string; simplified: Edge[]; all: Edge[] }) {
     const [mode, setMode] = useState<'simple' | 'all'>('simple');
     const [hover, setHover] = useState<string | null>(null);
     const people = useMemo(() => members.filter((m) => !m.leftAt || m.balance !== 0), [members]);
-    const [pos, setPos] = useState<Record<string, { x: number; y: number }>>({});
+    // Dragged positions are kept as fractions of the canvas so they survive a resize.
+    const [pos, setPos] = useState<Record<string, Pt>>({});
+    const [dragging, setDragging] = useState<string | null>(null);
     const svg = useRef<SVGSVGElement>(null);
-    const drag = useRef<string | null>(null);
+    const box = useRef<HTMLDivElement>(null);
+    const [W, setW] = useState(0);
 
-    // Lay people out on a circle; dragged positions are kept.
-    const at = (id: string, i: number) => {
-        if (pos[id]) return pos[id];
-        const a = (i / people.length) * Math.PI * 2 - Math.PI / 2;
-        return { x: W / 2 + Math.cos(a) * 115, y: H / 2 + Math.sin(a) * 105 };
+    // Draw at the real pixel size so text and strokes stay crisp and never balloon on wide screens.
+    useEffect(() => {
+        const el = box.current;
+        if (!el) return;
+        const ro = new ResizeObserver(([entry]) => setW(Math.round(entry!.contentRect.width)));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+    // Narrow screens get a taller canvas so people are not squeezed together.
+    const H = Math.round(W < 520 ? 380 : Math.min(400, Math.max(300, W * 0.5)));
+    // Smaller people and a wider spread on phones.
+    const narrow = W < 520;
+    const touch = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
+    const R = narrow ? 21 : NODE_R;
+    const pad = R + 18;
+
+    const home = (i: number): Pt => {
+        if (people.length === 1) return { x: 0.5, y: 0.45 };
+        const a = (i / people.length) * Math.PI * 2 - Math.PI / 2 + (people.length === 2 ? Math.PI / 2 : 0);
+        return { x: 0.5 + Math.cos(a) * (narrow ? 0.36 : 0.3), y: 0.46 + Math.sin(a) * (narrow ? 0.34 : 0.32) };
     };
-    const points = Object.fromEntries(people.map((m, i) => [m.id, at(m.id, i)]));
-    const edges = (mode === 'simple' ? simplified : all).filter((e) => points[e.from] && points[e.to]);
+    const points: Record<string, Pt> = Object.fromEntries(
+        people.map((m, i) => {
+            const f = pos[m.id] ?? home(i);
+            return [
+                m.id,
+                {
+                    x: Math.min(W - pad, Math.max(pad, f.x * W)),
+                    y: Math.min(H - pad - 14, Math.max(pad, f.y * H))
+                }
+            ];
+        })
+    );
+    const edges = (mode === 'simple' ? simplified : all).filter((e) => points[e.from] && points[e.to]).sort((a, b) => a.amount - b.amount);
     const max = Math.max(1, ...edges.map((e) => e.amount));
     const name = (id: string) => (id === me ? 'You' : (members.find((m) => m.id === id)?.name ?? 'Someone'));
+    const taken: (Pt & { w: number })[] = [];
+    const labels: ReactNode[] = [];
+    const first = (id: string) => (id === me ? 'You' : name(id).split(' ')[0]!);
 
     const move = (e: ReactPointerEvent<SVGSVGElement>) => {
-        if (!drag.current || !svg.current) return;
+        if (!dragging || !svg.current) return;
         const r = svg.current.getBoundingClientRect();
-        const x = Math.min(W - 24, Math.max(24, ((e.clientX - r.left) / r.width) * W));
-        const y = Math.min(H - 24, Math.max(24, ((e.clientY - r.top) / r.height) * H));
-        setPos((p) => ({ ...p, [drag.current!]: { x, y } }));
+        setPos((p) => ({
+            ...p,
+            [dragging]: {
+                x: (e.clientX - r.left) / r.width,
+                y: (e.clientY - r.top) / r.height
+            }
+        }));
     };
+    const stop = () => setDragging(null);
 
-    let info = `${edges.length} ${edges.length === 1 ? 'payment' : 'payments'} ${mode === 'simple' ? 'settle everyone' : 'between pairs before simplifying'}. Drag people to rearrange.`;
-    if (edges.length === 0) info = 'Everyone is settled up.';
+    let info = `${edges.length} ${edges.length === 1 ? 'payment' : 'payments'} ${mode === 'simple' ? 'settle the whole group' : 'between pairs before simplifying'}. ${touch ? 'Tap' : 'Hover'} for details, drag people to rearrange.`;
+    if (edges.length === 0) info = 'Everyone is settled up. Nothing to pay.';
+    if (mode === 'all' && edges.length > simplified.length && !hover) info += ` Simplified, it takes ${simplified.length}.`;
     if (hover?.includes('>')) {
         const e = edges.find((x) => `${x.from}>${x.to}` === hover);
-        if (e) info = `${name(e.from)} ${e.from === me ? 'owe' : 'owes'} ${name(e.to)} ${money(e.amount, currency)}`;
+        if (e) info = `${name(e.from)} ${e.from === me ? 'pay' : 'pays'} ${name(e.to)} ${money(e.amount, currency)}`;
     } else if (hover) {
         const out = edges.filter((e) => e.from === hover).reduce((s, e) => s + e.amount, 0);
         const inc = edges.filter((e) => e.to === hover).reduce((s, e) => s + e.amount, 0);
-        info = `${name(hover)}: ${out ? `pays ${money(out, currency)}` : 'pays nothing'}, ${inc ? `gets ${money(inc, currency)}` : 'gets nothing'}`;
+        info =
+            !out && !inc
+                ? `${name(hover)} ${hover === me ? 'are' : 'is'} settled up`
+                : `${name(hover)}: ${out ? `pays ${money(out, currency)}` : 'pays nothing'} · ${inc ? `gets ${money(inc, currency)}` : 'gets nothing'}`;
     }
 
     return (
@@ -244,84 +308,296 @@ function DebtGraph({ members, me, currency, simplified, all }: { members: Member
                 />
             }
         >
-            <svg
-                ref={svg}
-                viewBox={`0 0 ${W} ${H}`}
-                className="h-auto w-full touch-none select-none"
-                onPointerMove={move}
-                onPointerUp={() => (drag.current = null)}
-                onPointerLeave={() => (drag.current = null)}
-                role="img"
-                aria-label="Debt graph"
-            >
-                <defs>
-                    <marker id="fs-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
-                        <path d="M0 0L10 5L0 10z" style={{ fill: 'var(--color-brand)' }} />
-                    </marker>
-                </defs>
-                {edges.map((e) => {
-                    const a = points[e.from]!;
-                    const b = points[e.to]!;
-                    const dx = b.x - a.x;
-                    const dy = b.y - a.y;
-                    const len = Math.hypot(dx, dy) || 1;
-                    const ux = dx / len;
-                    const uy = dy / len;
-                    // Curve slightly so two-way pairs don't overlap; stop at the node's edge.
-                    const sx = a.x + ux * 24;
-                    const sy = a.y + uy * 24;
-                    const ex = b.x - ux * 28;
-                    const ey = b.y - uy * 28;
-                    const cx = (sx + ex) / 2 - uy * 22;
-                    const cy = (sy + ey) / 2 + ux * 22;
-                    const id = `${e.from}>${e.to}`;
-                    const active = hover === id || hover === e.from || hover === e.to;
-                    return (
-                        <g key={id} onPointerEnter={() => setHover(id)} onPointerLeave={() => setHover(null)} className="draw-in cursor-pointer">
-                            <path d={`M${sx} ${sy}Q${cx} ${cy} ${ex} ${ey}`} fill="none" stroke="transparent" strokeWidth={14} />
-                            <path
-                                d={`M${sx} ${sy}Q${cx} ${cy} ${ex} ${ey}`}
-                                fill="none"
-                                markerEnd="url(#fs-arrow)"
+            {/* The box takes its width from the card; the drawing is positioned inside it so it can never push the card wider. */}
+            <div ref={box} className="relative w-full min-w-0 overflow-hidden rounded-2xl border border-border bg-surface-2/40" style={{ height: H }}>
+                <svg
+                    ref={svg}
+                    width={W}
+                    height={H}
+                    viewBox={`0 0 ${W} ${H}`}
+                    className={clsx('absolute top-0 left-0 block touch-none select-none', dragging && 'cursor-grabbing')}
+                    onPointerMove={move}
+                    onPointerUp={stop}
+                    onPointerCancel={stop}
+                    role="img"
+                    aria-label={`Debt graph. ${info}`}
+                >
+                    <defs>
+                        <pattern id="fs-dots" width="22" height="22" patternUnits="userSpaceOnUse">
+                            <circle cx="1.5" cy="1.5" r="1.1" style={{ fill: 'var(--color-border)' }} />
+                        </pattern>
+                        <filter id="fs-shadow" x="-50%" y="-50%" width="200%" height="200%">
+                            <feDropShadow dx="0" dy="3" stdDeviation="4" floodOpacity="0.22" />
+                        </filter>
+                    </defs>
+                    <rect width={W} height={H} fill="url(#fs-dots)" />
+
+                    {edges.map((e, i) => {
+                        const a = points[e.from]!;
+                        const b = points[e.to]!;
+                        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+                        const ux = (b.x - a.x) / len;
+                        const uy = (b.y - a.y) / len;
+                        const bend = Math.min(48, len * 0.14);
+                        const c = {
+                            x: (a.x + b.x) / 2 - uy * bend,
+                            y: (a.y + b.y) / 2 + ux * bend
+                        };
+                        // Start and finish just outside each node, along the curve.
+                        const toC = (p: Pt) => {
+                            const l = Math.hypot(c.x - p.x, c.y - p.y) || 1;
+                            return { x: (c.x - p.x) / l, y: (c.y - p.y) / l };
+                        };
+                        const d0 = toC(a);
+                        const d1 = toC(b);
+                        // Keep clear of the ring, and of the name and amount printed under each node.
+                        const clear = (d: Pt) => R + 8 + Math.max(0, d.y) * 44;
+                        const s = { x: a.x + d0.x * clear(d0), y: a.y + d0.y * clear(d0) };
+                        const tip = {
+                            x: b.x + d1.x * clear(d1),
+                            y: b.y + d1.y * clear(d1)
+                        };
+                        const w = 2 + (e.amount / max) * 4;
+                        const head = 9 + w * 1.4;
+                        const end = onCurve(s, c, tip, 1);
+                        const dl = Math.hypot(end.dx, end.dy) || 1;
+                        const hx = end.dx / dl;
+                        const hy = end.dy / dl;
+                        const base = { x: tip.x - hx * head, y: tip.y - hy * head };
+                        const path = `M${s.x} ${s.y}Q${c.x} ${c.y} ${base.x} ${base.y}`;
+                        const label = money(e.amount, currency);
+                        const lw = label.length * 7 + 18;
+                        // Slide the amount along its line until it clears other amounts and people.
+                        const hits = (q: Pt) =>
+                            taken.some((t) => Math.abs(t.x - q.x) < (t.w + lw) / 2 + 4 && Math.abs(t.y - q.y) < 28) ||
+                            people.some((m) => {
+                                const n = points[m.id]!;
+                                return Math.abs(n.x - q.x) < lw / 2 + R + 4 && q.y > n.y - R - 16 && q.y < n.y + R + 50;
+                            });
+                        const mid = [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8].map((t) => onCurve(s, c, tip, t)).find((q) => !hits(q)) ?? onCurve(s, c, tip, 0.5);
+                        taken.push({ x: mid.x, y: mid.y, w: lw });
+                        const id = `${e.from}>${e.to}`;
+                        const on = hover === id || hover === e.from || hover === e.to;
+                        const dim = !!hover && !on;
+                        const mine = e.from === me || e.to === me;
+                        const colour = mine ? 'var(--color-brand)' : 'var(--color-subtle)';
+                        labels.push(
+                            <g
+                                key={id}
+                                onPointerEnter={() => setHover(id)}
+                                onPointerLeave={() => setHover(null)}
+                                transform={`translate(${mid.x} ${mid.y})`}
+                                className="pop-in cursor-pointer"
                                 style={{
-                                    stroke: 'var(--color-brand)',
-                                    strokeWidth: 1.5 + (e.amount / max) * 3.5,
-                                    opacity: hover && !active ? 0.15 : 0.85,
+                                    animationDelay: `${0.35 + i * 0.08}s`,
+                                    opacity: dim ? 0.12 : 1,
                                     transition: 'opacity .2s'
                                 }}
-                            />
-                        </g>
-                    );
-                })}
-                {people.map((m) => {
-                    const p = points[m.id]!;
-                    const dim = hover && hover !== m.id && !hover.split('>').includes(m.id);
-                    return (
-                        <g
-                            key={m.id}
-                            transform={`translate(${p.x} ${p.y})`}
-                            className="cursor-grab active:cursor-grabbing"
-                            style={{ opacity: dim ? 0.35 : 1, transition: 'opacity .2s' }}
-                            onPointerDown={(e) => {
-                                drag.current = m.id;
-                                (e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture(e.pointerId);
-                            }}
-                            onPointerEnter={() => setHover(m.id)}
-                            onPointerLeave={() => setHover(null)}
-                        >
-                            <g className="pop-in">
-                                <circle r={22} style={{ fill: colorFor(m.id), stroke: m.id === me ? 'var(--color-fg)' : 'var(--color-surface)', strokeWidth: 3 }} />
-                                <text textAnchor="middle" dy="0.35em" style={{ fill: '#0b0d12', fontSize: 13, fontWeight: 700 }}>
-                                    {initials(m.name)}
-                                </text>
-                                <text textAnchor="middle" y={38} style={{ fill: 'var(--color-muted)', fontSize: 11 }}>
-                                    {m.id === me ? 'You' : m.name.split(' ')[0]}
+                            >
+                                <rect
+                                    x={-lw / 2}
+                                    y={-12}
+                                    width={lw}
+                                    height={24}
+                                    rx={12}
+                                    style={{
+                                        fill: 'var(--color-surface)',
+                                        stroke: on ? colour : 'var(--color-border)',
+                                        strokeWidth: 1.5
+                                    }}
+                                    filter="url(#fs-shadow)"
+                                />
+                                <text
+                                    textAnchor="middle"
+                                    dy="0.35em"
+                                    className="tabular"
+                                    style={{
+                                        fill: 'var(--color-fg)',
+                                        fontSize: 12,
+                                        fontWeight: 700
+                                    }}
+                                >
+                                    {label}
                                 </text>
                             </g>
-                        </g>
-                    );
-                })}
-            </svg>
+                        );
+                        return (
+                            <g
+                                key={id}
+                                onPointerEnter={() => setHover(id)}
+                                onPointerLeave={() => setHover(null)}
+                                className="draw-in cursor-pointer"
+                                style={{
+                                    opacity: dim ? 0.12 : 1,
+                                    transition: 'opacity .2s',
+                                    animationDelay: `${i * 0.08}s`
+                                }}
+                            >
+                                <path d={path} fill="none" stroke="transparent" strokeWidth={18} />
+                                <path
+                                    d={path}
+                                    fill="none"
+                                    strokeLinecap="round"
+                                    style={{
+                                        stroke: colour,
+                                        strokeWidth: on ? w + 1.5 : w,
+                                        opacity: on ? 1 : 0.75,
+                                        transition: 'stroke-width .2s, opacity .2s'
+                                    }}
+                                />
+                                {/* Moving dots show which way the money goes. */}
+                                <path
+                                    d={path}
+                                    fill="none"
+                                    strokeLinecap="round"
+                                    className="debt-flow"
+                                    style={{
+                                        stroke: 'var(--color-surface)',
+                                        strokeWidth: Math.max(1.5, w / 2.5),
+                                        strokeDasharray: '0.5 14',
+                                        opacity: 0.85
+                                    }}
+                                />
+                                <path
+                                    d={`M${tip.x} ${tip.y}L${base.x - hy * head * 0.55} ${base.y + hx * head * 0.55}Q${base.x + hx * 2} ${base.y + hy * 2} ${base.x + hy * head * 0.55} ${base.y - hx * head * 0.55}Z`}
+                                    strokeLinejoin="round"
+                                    style={{ fill: colour, stroke: colour, strokeWidth: 2 }}
+                                />
+                            </g>
+                        );
+                    })}
+                    {labels}
+
+                    {people.map((m, i) => {
+                        const p = points[m.id]!;
+                        const on = hover === m.id;
+                        const dim = !!hover && !on && !hover.split('>').includes(m.id);
+                        const bal = m.balance;
+                        const tone = bal > 0 ? 'var(--color-owed)' : bal < 0 ? 'var(--color-owe)' : 'var(--color-border)';
+                        return (
+                            <g
+                                key={m.id}
+                                transform={`translate(${p.x} ${p.y})`}
+                                tabIndex={0}
+                                role="button"
+                                aria-label={`${name(m.id)}, ${bal === 0 ? 'settled' : bal > 0 ? `gets back ${money(bal, currency)}` : `owes ${money(bal, currency)}`}`}
+                                className={clsx('outline-none', dragging === m.id ? 'cursor-grabbing' : 'cursor-grab')}
+                                style={{ opacity: dim ? 0.3 : 1, transition: 'opacity .2s' }}
+                                onPointerDown={(e) => {
+                                    setDragging(m.id);
+                                    svg.current?.setPointerCapture(e.pointerId);
+                                }}
+                                onPointerEnter={() => setHover(m.id)}
+                                onPointerLeave={() => setHover(null)}
+                                onFocus={() => setHover(m.id)}
+                                onBlur={() => setHover(null)}
+                            >
+                                <g className="pop-in" style={{ animationDelay: `${i * 0.06}s` }}>
+                                    <g
+                                        style={{
+                                            transform: `scale(${on || dragging === m.id ? 1.08 : 1})`,
+                                            transition: 'transform .2s'
+                                        }}
+                                    >
+                                        {/* Balance ring: green if owed, amber if owing. */}
+                                        <circle
+                                            r={R + 5}
+                                            style={{
+                                                fill: 'var(--color-surface)',
+                                                stroke: tone,
+                                                strokeWidth: 3
+                                            }}
+                                            filter="url(#fs-shadow)"
+                                        />
+                                        {m.id === me && (
+                                            <circle
+                                                r={R + 10}
+                                                style={{
+                                                    fill: 'none',
+                                                    stroke: 'var(--color-brand)',
+                                                    strokeWidth: 1.5,
+                                                    strokeDasharray: '3 4'
+                                                }}
+                                            />
+                                        )}
+                                        <circle
+                                            r={R}
+                                            style={{
+                                                fill: colorFor(m.id),
+                                                opacity: bal === 0 ? 0.55 : 1
+                                            }}
+                                        />
+                                        <text
+                                            textAnchor="middle"
+                                            dy="0.35em"
+                                            style={{
+                                                fill: '#0b0d12',
+                                                fontSize: 14,
+                                                fontWeight: 800,
+                                                letterSpacing: 0.3
+                                            }}
+                                        >
+                                            {initials(m.name)}
+                                        </text>
+                                    </g>
+                                    <text
+                                        textAnchor="middle"
+                                        y={R + 22}
+                                        style={{
+                                            fill: 'var(--color-fg)',
+                                            fontSize: 13,
+                                            fontWeight: 600,
+                                            ...halo
+                                        }}
+                                    >
+                                        {first(m.id)}
+                                    </text>
+                                    <text
+                                        textAnchor="middle"
+                                        y={R + 37}
+                                        className="tabular"
+                                        style={{
+                                            fill: bal === 0 ? 'var(--color-subtle)' : tone,
+                                            fontSize: 11.5,
+                                            fontWeight: 600,
+                                            ...halo
+                                        }}
+                                    >
+                                        {bal === 0 ? 'settled' : `${bal > 0 ? '+' : '−'}${money(bal, currency)}`}
+                                    </text>
+                                </g>
+                            </g>
+                        );
+                    })}
+                </svg>
+                {Object.keys(pos).length > 0 && (
+                    <button
+                        onClick={() => setPos({})}
+                        className="absolute top-3 right-3 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted transition hover:border-brand hover:text-fg"
+                    >
+                        Reset layout
+                    </button>
+                )}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                    <svg width="22" height="8" aria-hidden>
+                        <path d="M1 4H15" style={{ stroke: 'var(--color-brand)', strokeWidth: 2.5 }} strokeLinecap="round" />
+                        <path d="M14 0L21 4L14 8Z" style={{ fill: 'var(--color-brand)' }} />
+                    </svg>
+                    pays
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full border-2 border-owed" /> gets back
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full border-2 border-owe" /> owes
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full border border-dashed border-brand" /> you
+                </span>
+                <span className="ml-auto hidden sm:inline">Thicker line, bigger amount</span>
+            </div>
         </ChartCard>
     );
 }
@@ -407,7 +683,10 @@ function PersonCategories({ expenses, members, currency }: { expenses: Expense[]
     const max = Math.max(1, ...rows.map((r) => r.total));
     const hr = hover && rows.find((r) => r.member.id === hover.member);
     const hv = hr?.cats.find(([k]) => k === hover?.cat);
-    const info = hr && hv ? `${hr.member.name}: ${money(hv[1], currency)} on ${catLabel(hv[0]).toLowerCase()}, of ${money(hr.total, currency)} in total` : 'Each person’s share of the spending, split by category. Hover a segment for details.';
+    const info =
+        hr && hv
+            ? `${hr.member.name}: ${money(hv[1], currency)} on ${catLabel(hv[0]).toLowerCase()}, of ${money(hr.total, currency)} in total`
+            : 'Each person’s share of the spending, split by category. Hover a segment for details.';
 
     return (
         <ChartCard title="Who spends on what" info={info}>
@@ -419,14 +698,24 @@ function PersonCategories({ expenses, members, currency }: { expenses: Expense[]
                             <span className="text-muted tabular">{money(r.total, currency)}</span>
                         </div>
                         <div className="h-3 rounded-full bg-surface-2">
-                            <div className="grow-x flex h-full overflow-hidden rounded-full" style={{ width: `${(r.total / max) * 100}%`, animationDelay: `${i * 0.07}s` }}>
+                            <div
+                                className="grow-x flex h-full overflow-hidden rounded-full"
+                                style={{
+                                    width: `${(r.total / max) * 100}%`,
+                                    animationDelay: `${i * 0.07}s`
+                                }}
+                            >
                                 {r.cats.map(([k, v]) => (
                                     <span
                                         key={k}
                                         onPointerEnter={() => setHover({ member: r.member.id, cat: k })}
                                         onPointerLeave={() => setHover(null)}
                                         className="h-full transition-opacity"
-                                        style={{ flex: v, background: catColor(k), opacity: hover && (hover.member !== r.member.id || hover.cat !== k) ? 0.35 : 1 }}
+                                        style={{
+                                            flex: v,
+                                            background: catColor(k),
+                                            opacity: hover && (hover.member !== r.member.id || hover.cat !== k) ? 0.35 : 1
+                                        }}
                                     />
                                 ))}
                             </div>
@@ -446,7 +735,11 @@ function MonthlySpend({ expenses, currency }: { expenses: Expense[]; currency: s
         const m = new Map<string, { label: string; total: number; count: number }>();
         for (const e of [...expenses].sort((a, b) => a.date.localeCompare(b.date))) {
             const key = e.date.slice(0, 7);
-            const cur = m.get(key) ?? { label: monthLabel(e.date), total: 0, count: 0 };
+            const cur = m.get(key) ?? {
+                label: monthLabel(e.date),
+                total: 0,
+                count: 0
+            };
             cur.total += e.amount;
             cur.count += 1;
             m.set(key, cur);
@@ -465,7 +758,12 @@ function MonthlySpend({ expenses, currency }: { expenses: Expense[]; currency: s
                     <div key={m.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5" onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
                         <div
                             className="grow-y w-full max-w-12 rounded-t-lg transition-opacity"
-                            style={{ height: `${Math.max(3, (m.total / max) * 100)}%`, background: 'var(--color-brand)', opacity: hover !== null && hover !== i ? 0.35 : 1, animationDelay: `${i * 0.06}s` }}
+                            style={{
+                                height: `${Math.max(3, (m.total / max) * 100)}%`,
+                                background: 'var(--color-brand)',
+                                opacity: hover !== null && hover !== i ? 0.35 : 1,
+                                animationDelay: `${i * 0.06}s`
+                            }}
                         />
                         <span className="w-full truncate text-center text-[11px] text-muted">{m.label.slice(0, 3)}</span>
                     </div>

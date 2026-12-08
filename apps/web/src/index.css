@@ -202,3 +202,11 @@
 @utility pt-safe {
     padding-top: env(safe-area-inset-top);
 }
+
+/* Dots travelling along a debt arrow, from payer to payee. */
+@keyframes debt-flow {
+    to { stroke-dashoffset: -29; }
+}
+@utility debt-flow {
+    animation: debt-flow 1.4s linear infinite;
+}
