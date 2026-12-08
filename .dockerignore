@@ -10,7 +10,5 @@ load
 # Other apps: only their package.json is needed (npm ci checks the whole lockfile)
 apps/web/*
 !apps/web/package.json
-apps/mobile/*
-!apps/mobile/package.json
 apps/desktop/*
 !apps/desktop/package.json
