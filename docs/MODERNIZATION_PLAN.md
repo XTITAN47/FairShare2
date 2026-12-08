@@ -208,6 +208,7 @@ Still open from 1.1 → bug 6 (the payment ledger) in Phase 2, and the full auth
 - Load test: `load/api.k6.js` ramps to ~200 req/s on the real user path (home, group, add expense, balances) with thresholds p95 < 150 ms for reads and < 250 ms for writes, error rate < 1 %.
 - `docs/OPERATIONS.md`: configuration, deploys and backwards-compatible migrations, alerts, backups with a monthly restore drill, the v1 → v2 cut-over with rehearsal and rollback, incident playbooks.
 - Tests: 46 API, 25 web, 23 shared, all green. Not run here: the k6 test (needs a staging deploy) and the Docker build (no Docker on this machine); both run on the first staging deploy.
+- After launch: production runs on Render (API, Docker) + Vercel (web, proxying `/api/v1` for a first-party sign-in cookie) + Neon Postgres. The `render.yaml` blueprint and the legacy `client/` and `server/` apps were removed from the main branch; the v1 code lives on under the `v1-legacy` git tag.
 
 ## 5. Future roadmap
 

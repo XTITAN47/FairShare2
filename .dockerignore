@@ -4,8 +4,6 @@
 **/.data
 .git
 .claude
-client
-server
 docs
 load
 *.pdf

@@ -6,12 +6,12 @@ How to deploy, watch, back up and roll back the new stack, and how to move users
 
 | Piece | Where | Notes |
 |---|---|---|
-| API (`apps/api`) | Docker image (`apps/api/Dockerfile`), Render web service in `render.yaml` | Stateless; scale by adding instances. Socket.io works across one instance; more than one needs sticky sessions or the Redis adapter (roadmap). |
-| Database | Managed Postgres 17 | All money is integer paise; migrations in `apps/api/prisma/migrations`. |
-| Web app (`apps/web`) | Static site (Render static / Vercel / any CDN) | SPA rewrite to `index.html`; `/assets/*` immutable, `/sw.js` no-cache. |
+| API (`apps/api`) | Docker image (`apps/api/Dockerfile`) on a Render web service | Stateless; scale by adding instances. Socket.io works across one instance; more than one needs sticky sessions or the Redis adapter (roadmap). |
+| Database | Neon Postgres | All money is integer paise; migrations in `apps/api/prisma/migrations`. |
+| Web app (`apps/web`) | Vercel (`apps/web/vercel.json`) | Forwards `/api/v1/*` to the API so the sign-in cookie is first-party; SPA rewrite to `index.html`; `/assets/*` immutable, `/sw.js` no-cache. |
 | Android (`apps/mobile`) | APK/AAB from `.github/workflows/android.yml` | Play Store upload is manual for now. |
 | Windows (`apps/desktop`) | NSIS/MSI from `.github/workflows/windows.yml` | Attached to the GitHub release on `v*` tags. |
-| Legacy v1 (`client/`, `server/`) | Existing hosting | Stays up, read-only after cut-over, until removed. |
+| Legacy v1 | git tag `v1-legacy` | Removed from the main branch; its MongoDB data is moved with the import below. |
 
 ## 2. Configuration
 
@@ -30,8 +30,8 @@ Web build variables: `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, and `VITE_APP_VERS
 ## 3. Deploying
 
 1. Merge to `main`; CI must be green (typecheck, lint, all tests, web build).
-2. The API deploy runs `npx prisma migrate deploy` first (Render `preDeployCommand`), then starts the new
-   image. Health check: `GET /api/v1/health` (database included). Liveness for orchestrators:
+2. Run `npx prisma migrate deploy` in `apps/api` (or set it as Render's Pre-Deploy Command on a paid
+   plan) when a release adds migrations, then the new image starts. Health check: `GET /api/v1/health` (database included). Liveness for orchestrators:
    `GET /api/v1/health/live`.
 3. On `SIGTERM` the API stops accepting connections, finishes requests in flight, flushes error reports and
    exits; keep-alive is 65 s so load balancers never reuse a closed socket.
@@ -93,7 +93,7 @@ summary instead of one per group, cursor pagination, indexes on the lookups the 
    v1 ids), so a failed run leaves nothing behind and can be re-run.
 4. Point the web domain at the new web app and the API domain at the new API. Old bcrypt passwords keep
    working and are upgraded to argon2id at first sign-in.
-5. Keep v1 read-only for 30 days, then archive the Mongo dump and remove `client/` and `server/`.
+5. Keep v1 read-only for 30 days, then archive the Mongo dump and shut the old services down.
 
 **Rollback during the window:** switch DNS back to v1 and lift read-only. Nothing in v1 changed, so no data
 moves back. After users start writing to v2 there is no automatic way back; fix forward.
