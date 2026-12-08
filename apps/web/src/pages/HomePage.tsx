@@ -1,6 +1,6 @@
 import { clsx } from 'clsx';
 import { ArrowRight, Plus, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import type { ShellContext } from '../components/AppShell';
 import { Button } from '../components/ui/button';
@@ -13,19 +13,27 @@ import { money } from '../lib/format';
 import { useSummary } from '../lib/queries';
 import type { GroupSummary } from '../lib/types';
 
-/** Counts a number up from zero once, for the headline balance. */
-function useCountUp(target: number, ms = 900) {
+/**
+ * Counts the headline balance up from zero when Home opens, then glides from the
+ * old figure to the new one whenever it changes (an expense or payment lands).
+ */
+function useCountUp(target: number, ms = 1000) {
     const [value, setValue] = useState(0);
+    const current = useRef(0);
     useEffect(() => {
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            current.current = target;
             setValue(target);
             return;
         }
         let raf = 0;
+        const from = current.current;
         const start = performance.now();
         const step = (t: number) => {
             const k = Math.min(1, (t - start) / ms);
-            setValue(Math.round(target * (1 - (1 - k) ** 3)));
+            // Whole rupees while moving so no paise flicker past; exact at the end.
+            current.current = k < 1 ? Math.round((from + (target - from) * (1 - (1 - k) ** 3)) / 100) * 100 : target;
+            setValue(current.current);
             if (k < 1) raf = requestAnimationFrame(step);
         };
         raf = requestAnimationFrame(step);
