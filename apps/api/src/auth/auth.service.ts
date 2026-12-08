@@ -1,10 +1,10 @@
-import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { ChangePasswordInput, LoginInput, PhoneOtpVerifyInput, RegisterInput } from '@fairshare/shared';
 import * as argon2 from 'argon2';
 import bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
-import { badRequest, conflict, unauthorized } from '../common/errors';
+import { AppError, badRequest, conflict, unauthorized } from '../common/errors';
 import { ENV, Env } from '../config/env';
 import { EmailSender } from '../messaging/messaging';
 import { PrismaService } from '../prisma/prisma.service';
@@ -63,15 +63,43 @@ export class AuthService implements OnModuleInit {
         return { ...(await this.sessions.start(user.id, meta)), isNewUser: true };
     }
 
+    /**
+     * Failed password attempts per account, whatever IP they come from: IP limits alone can be
+     * dodged by rotating addresses. In memory, so per API instance (enough while there is one).
+     */
+    private readonly failures = new Map<string, { count: number; until: number }>();
+    private static readonly MAX_FAILURES = 10;
+    private static readonly FAILURE_WINDOW_MS = 15 * 60_000;
+
+    private checkFailures(email: string) {
+        const f = this.failures.get(email);
+        if (f && f.until > Date.now() && f.count >= AuthService.MAX_FAILURES) {
+            throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords for this account. Try again in 15 minutes or reset your password.');
+        }
+    }
+
+    private recordFailure(email: string) {
+        const now = Date.now();
+        const f = this.failures.get(email);
+        if (!f || f.until <= now) this.failures.set(email, { count: 1, until: now + AuthService.FAILURE_WINDOW_MS });
+        else f.count++;
+        if (this.failures.size > 50_000) {
+            for (const [k, v] of this.failures) if (v.until <= now) this.failures.delete(k);
+        }
+    }
+
     async login(input: LoginInput, meta: ClientMeta) {
+        this.checkFailures(input.email);
         const user = await this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true, passwordHash: true } });
         const ok = await this.verifyPassword(user?.passwordHash ?? this.dummyHash, input.password);
         if (!user || !user.passwordHash || !ok) {
+            this.recordFailure(input.email);
             throw unauthorized(user && !user.passwordHash ? 'This account uses Google or phone sign-in' : 'Wrong email or password');
         }
         if (isBcrypt(user.passwordHash) || argon2.needsRehash(user.passwordHash, HASH_OPTIONS)) {
             await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await this.hashPassword(input.password) } });
         }
+        this.failures.delete(input.email);
         return this.sessions.start(user.id, meta);
     }
 
