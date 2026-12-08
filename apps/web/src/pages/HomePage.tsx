@@ -1,5 +1,6 @@
 import { clsx } from 'clsx';
-import { ChevronRight, Plus, Users } from 'lucide-react';
+import { ArrowRight, Plus, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import type { ShellContext } from '../components/AppShell';
 import { Button } from '../components/ui/button';
@@ -7,14 +8,46 @@ import { Amount, Card, Empty, ListSkeleton, SectionTitle, Skeleton } from '../co
 import { ActivityItem } from '../features/ActivityItem';
 import { InviteCard } from '../features/InviteCard';
 import { useMe } from '../lib/auth';
+import { colorFor } from '../lib/colors';
 import { money } from '../lib/format';
 import { useSummary } from '../lib/queries';
 import type { GroupSummary } from '../lib/types';
+
+/** Counts a number up from zero once, for the headline balance. */
+function useCountUp(target: number, ms = 900) {
+    const [value, setValue] = useState(0);
+    useEffect(() => {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            setValue(target);
+            return;
+        }
+        let raf = 0;
+        const start = performance.now();
+        const step = (t: number) => {
+            const k = Math.min(1, (t - start) / ms);
+            setValue(Math.round(target * (1 - (1 - k) ** 3)));
+            if (k < 1) raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(raf);
+    }, [target, ms]);
+    return value;
+}
+
+function greeting() {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
 
 export function HomePage() {
     const me = useMe();
     const { openCreateGroup } = useOutletContext<ShellContext>();
     const { data, isLoading, error, refetch } = useSummary();
+
+    const owed = data?.totals.owed ?? 0;
+    const owe = data?.totals.owe ?? 0;
+    const net = owed - owe;
+    const shown = useCountUp(Math.abs(net));
 
     if (error) {
         return (
@@ -26,38 +59,99 @@ export function HomePage() {
 
     const active = data?.groups.filter((g) => !g.archived) ?? [];
     const archived = data?.groups.filter((g) => g.archived) ?? [];
-    const net = (data?.totals.owed ?? 0) - (data?.totals.owe ?? 0);
+    const pending = active.filter((g) => g.myBalance !== 0).sort((a, b) => Math.abs(b.myBalance) - Math.abs(a.myBalance));
 
     return (
-        <div className="space-y-8 animate-in">
-            <section>
-                <p className="text-sm text-muted">Hi {me.name.split(' ')[0]} 👋</p>
+        <div className="space-y-6">
+            <header className="rise">
+                <h1 className="font-display text-2xl font-bold md:text-[28px]">
+                    {greeting()}, {me.name.split(' ')[0]}
+                </h1>
+                <p className="mt-1 text-sm text-muted">
+                    {active.length} {active.length === 1 ? 'group' : 'groups'}
+                    {pending.length > 0 && ` · ${pending.length} to settle`}
+                </p>
+            </header>
+
+            <div className="stagger grid gap-4 lg:grid-cols-12">
+                {/* Headline balance */}
                 {isLoading ? (
-                    <Skeleton className="mt-2 h-24 w-full rounded-2xl" />
+                    <Skeleton className="h-52 rounded-3xl lg:col-span-7" />
                 ) : (
-                    <Card className="mt-3 overflow-hidden">
-                        <div className="p-5">
-                            <p className="text-sm text-muted">Overall</p>
-                            <p className={clsx('mt-1 text-3xl font-semibold tracking-tight tabular', net > 0 ? 'text-owed' : net < 0 ? 'text-owe' : '')}>
-                                {net === 0 ? 'All settled' : net > 0 ? `You get back ${money(net)}` : `You owe ${money(net)}`}
-                            </p>
+                    <section className="flex flex-col gap-4 rounded-3xl bg-linear-135 from-brand to-brand-deep p-6 text-brand-fg lg:col-span-7">
+                        <div>
+                            <p className="text-sm opacity-85">{net > 0 ? 'Overall, you get back' : net < 0 ? 'Overall, you owe' : 'Overall'}</p>
+                            <p className="font-display text-4xl font-extrabold tracking-tight tabular md:text-5xl">{net === 0 ? 'All settled' : money(shown)}</p>
                         </div>
-                        <div className="grid grid-cols-2 divide-x divide-border border-t border-border text-sm">
-                            <div className="p-4">
-                                <p className="text-muted">You owe</p>
-                                <Amount value={-(data?.totals.owe ?? 0)} className="text-base" />
+                        <div>
+                            <div className="grow-x flex h-2.5 overflow-hidden rounded-full bg-white/20" style={{ animationDelay: '0.2s' }}>
+                                <span className="bg-owed" style={{ flex: owed || 0.0001 }} />
+                                <span className="bg-owe" style={{ flex: owe || 0.0001 }} />
                             </div>
-                            <div className="p-4">
-                                <p className="text-muted">You're owed</p>
-                                <Amount value={data?.totals.owed ?? 0} className="text-base" />
+                            <div className="mt-2 flex justify-between gap-3 text-sm font-semibold">
+                                <span>Owed to you {money(owed)}</span>
+                                <span>You owe {money(owe)}</span>
                             </div>
                         </div>
-                    </Card>
+                        <div className="flex flex-wrap gap-2">
+                            <Link to="/analysis" className="inline-flex h-10 items-center gap-2 rounded-full bg-brand-fg px-4 text-sm font-bold text-brand transition hover:brightness-110">
+                                Expense analysis <ArrowRight className="h-4 w-4" />
+                            </Link>
+                            <button onClick={openCreateGroup} className="inline-flex h-10 items-center gap-2 rounded-full border border-current px-4 text-sm font-bold transition hover:bg-white/10">
+                                <Plus className="h-4 w-4" /> New group
+                            </button>
+                        </div>
+                    </section>
                 )}
-            </section>
+
+                {/* Where money is waiting */}
+                <Card className="p-5 lg:col-span-5">
+                    <div className="mb-1 flex items-baseline justify-between">
+                        <h2 className="font-semibold">Settle up</h2>
+                        {pending.length > 0 && <span className="text-xs text-muted">{pending.length} waiting</span>}
+                    </div>
+                    {isLoading ? (
+                        <ListSkeleton rows={3} />
+                    ) : pending.length === 0 ? (
+                        <p className="py-6 text-sm text-muted">You're all square. Nice.</p>
+                    ) : (
+                        <ul>
+                            {pending.slice(0, 5).map((g) => (
+                                <li key={g.id} className="flex items-center gap-3 border-t border-border py-3 first:border-t-0">
+                                    <GroupBadge group={g} size="sm" />
+                                    <div className="min-w-0 flex-1 text-sm">
+                                        <p className="truncate font-semibold">{g.name}</p>
+                                        <p className="text-muted">
+                                            {g.myBalance > 0 ? 'you get ' : 'you owe '}
+                                            <Amount value={g.myBalance} currency={g.currency} />
+                                        </p>
+                                    </div>
+                                    <Link
+                                        to={`/groups/${g.id}?tab=balances`}
+                                        className={clsx(
+                                            'inline-flex h-9 items-center rounded-lg px-3 text-sm font-semibold transition',
+                                            g.myBalance < 0 ? 'bg-brand text-brand-fg hover:brightness-110' : 'border border-border hover:bg-surface-2'
+                                        )}
+                                    >
+                                        {g.myBalance < 0 ? 'Pay' : 'View'}
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Card>
+
+                {/* Quick numbers */}
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:col-span-12">
+                    <Stat label="Owed to you" value={money(owed)} tone="owed" />
+                    <Stat label="You owe" value={money(owe)} tone="owe" />
+                    <Stat label="Active groups" value={String(active.length)} />
+                    <Stat label="Waiting to settle" value={String(pending.length)} />
+                </div>
+            </div>
 
             {!!data?.invites.length && (
-                <section>
+                <section className="rise">
                     <SectionTitle>Invites</SectionTitle>
                     <div className="space-y-3">
                         {data.invites.map((i) => (
@@ -67,90 +161,110 @@ export function HomePage() {
                 </section>
             )}
 
-            <section>
-                <SectionTitle
-                    action={
-                        <Button size="sm" variant="ghost" onClick={openCreateGroup} className="text-brand">
-                            <Plus className="h-4 w-4" /> New group
-                        </Button>
-                    }
-                >
-                    Groups
-                </SectionTitle>
-                {isLoading ? (
-                    <Card className="p-4">
-                        <ListSkeleton />
-                    </Card>
-                ) : active.length === 0 ? (
-                    <Card>
-                        <Empty icon={<Users className="h-6 w-6" />} title="No groups yet" action={<Button onClick={openCreateGroup}>Create your first group</Button>}>
-                            Make a group for a trip or your flat, then invite people by email, phone or a link.
-                        </Empty>
-                    </Card>
-                ) : (
-                    <Card className="divide-y divide-border">
-                        {active.map((g) => (
-                            <GroupRow key={g.id} group={g} />
-                        ))}
-                    </Card>
-                )}
-                {archived.length > 0 && (
-                    <details className="mt-3">
-                        <summary className="cursor-pointer px-1 text-sm text-muted">Archived ({archived.length})</summary>
-                        <Card className="mt-2 divide-y divide-border opacity-80">
-                            {archived.map((g) => (
-                                <GroupRow key={g.id} group={g} />
-                            ))}
-                        </Card>
-                    </details>
-                )}
-            </section>
-
-            {!!data?.recentActivity.length && (
-                <section>
+            <div className="grid gap-6 lg:grid-cols-12">
+                <section className="lg:col-span-7">
                     <SectionTitle
                         action={
-                            <Link to="/activity" className="text-sm text-brand">
-                                See all
-                            </Link>
+                            <Button size="sm" variant="ghost" onClick={openCreateGroup} className="text-brand">
+                                <Plus className="h-4 w-4" /> New group
+                            </Button>
                         }
                     >
-                        Recent activity
+                        Groups
                     </SectionTitle>
-                    <Card className="px-4">
-                        <ul className="divide-y divide-border">
-                            {data.recentActivity.slice(0, 5).map((a) => (
-                                <ActivityItem key={a.id} activity={a} showGroup />
+                    {isLoading ? (
+                        <Card className="p-4">
+                            <ListSkeleton />
+                        </Card>
+                    ) : active.length === 0 ? (
+                        <Card>
+                            <Empty icon={<Users className="h-6 w-6" />} title="No groups yet" action={<Button onClick={openCreateGroup}>Create your first group</Button>}>
+                                Make a group for a trip or your flat, then invite people by email, phone or a link.
+                            </Empty>
+                        </Card>
+                    ) : (
+                        <div className="stagger grid gap-3 sm:grid-cols-2">
+                            {active.map((g) => (
+                                <GroupCard key={g.id} group={g} />
                             ))}
-                        </ul>
-                    </Card>
+                        </div>
+                    )}
+                    {archived.length > 0 && (
+                        <details className="mt-3">
+                            <summary className="cursor-pointer px-1 text-sm text-muted">Archived ({archived.length})</summary>
+                            <div className="mt-2 grid gap-3 opacity-80 sm:grid-cols-2">
+                                {archived.map((g) => (
+                                    <GroupCard key={g.id} group={g} />
+                                ))}
+                            </div>
+                        </details>
+                    )}
                 </section>
-            )}
+
+                {!!data?.recentActivity.length && (
+                    <section className="lg:col-span-5">
+                        <SectionTitle
+                            action={
+                                <Link to="/activity" className="text-sm font-semibold text-brand">
+                                    See all
+                                </Link>
+                            }
+                        >
+                            Recent activity
+                        </SectionTitle>
+                        <Card className="px-4">
+                            <ul className="divide-y divide-border">
+                                {data.recentActivity.slice(0, 6).map((a) => (
+                                    <ActivityItem key={a.id} activity={a} showGroup />
+                                ))}
+                            </ul>
+                        </Card>
+                    </section>
+                )}
+            </div>
         </div>
     );
 }
 
-function GroupRow({ group: g }: { group: GroupSummary }) {
+function Stat({ label, value, tone }: { label: string; value: string; tone?: 'owed' | 'owe' }) {
     return (
-        <Link to={`/groups/${g.id}`} className="flex items-center gap-3 px-4 py-3.5 transition first:rounded-t-(--radius-card) last:rounded-b-(--radius-card) hover:bg-surface-2">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-lg font-semibold text-brand-ink">{g.name.trim()[0]?.toUpperCase()}</span>
-            <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{g.name}</p>
-                <p className="text-xs text-muted">
-                    {g.memberCount} {g.memberCount === 1 ? 'member' : 'members'} · {money(g.totalSpent, g.currency)} spent
-                </p>
+        <div className="lift rounded-2xl border border-border bg-surface px-4 py-3.5">
+            <p className="text-xs text-muted">{label}</p>
+            <p className={clsx('mt-1 font-display text-xl font-bold tabular', tone === 'owed' && 'text-owed', tone === 'owe' && 'text-owe')}>{value}</p>
+        </div>
+    );
+}
+
+export function GroupBadge({ group, size = 'md' }: { group: { id: string; name: string }; size?: 'sm' | 'md' }) {
+    return (
+        <span
+            className={clsx('flex shrink-0 items-center justify-center rounded-xl font-display font-bold text-[#0b0d12]', size === 'sm' ? 'h-9 w-9 text-sm' : 'h-11 w-11')}
+            style={{ background: colorFor(group.id) }}
+            aria-hidden
+        >
+            {group.name.trim()[0]?.toUpperCase()}
+        </span>
+    );
+}
+
+function GroupCard({ group: g }: { group: GroupSummary }) {
+    return (
+        <Link to={`/groups/${g.id}`} className="lift flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+            <div className="flex items-center gap-3">
+                <GroupBadge group={g} />
+                <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{g.name}</p>
+                    <p className="text-xs text-muted">
+                        {g.memberCount} {g.memberCount === 1 ? 'member' : 'members'} · {g.expenseCount} expenses
+                    </p>
+                </div>
             </div>
-            <div className="text-right text-sm">
-                {g.myBalance === 0 ? (
-                    <span className="text-muted">settled</span>
-                ) : (
-                    <>
-                        <p className="text-xs text-muted">{g.myBalance > 0 ? 'you get' : 'you owe'}</p>
-                        <Amount value={g.myBalance} currency={g.currency} />
-                    </>
-                )}
+            <div className="flex items-center justify-between border-t border-border pt-3 text-sm">
+                <span className="text-muted">Spent {money(g.totalSpent, g.currency)}</span>
+                <span className={clsx('rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold', g.myBalance > 0 ? 'text-owed' : g.myBalance < 0 ? 'text-owe' : 'text-muted')}>
+                    {g.myBalance === 0 ? 'Settled' : g.myBalance > 0 ? `You get ${money(g.myBalance, g.currency)}` : `You owe ${money(g.myBalance, g.currency)}`}
+                </span>
             </div>
-            <ChevronRight className="h-4 w-4 text-subtle" />
         </Link>
     );
 }
