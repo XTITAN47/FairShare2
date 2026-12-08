@@ -3,6 +3,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { useAuth } from './lib/auth';
+import { isNative } from './lib/platform';
 import { AuthLayout } from './pages/auth/AuthLayout';
 import { HomePage } from './pages/HomePage';
 
@@ -10,6 +11,8 @@ import { HomePage } from './pages/HomePage';
 const GroupPage = lazy(() => import('./pages/GroupPage'));
 const ExpenseFormPage = lazy(() => import('./pages/ExpenseFormPage'));
 const ActivityPage = lazy(() => import('./pages/ActivityPage'));
+const AnalysisPage = lazy(() => import('./pages/AnalysisPage'));
+const WelcomePage = lazy(() => import('./pages/WelcomePage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const JoinPage = lazy(() => import('./pages/JoinPage'));
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
@@ -32,6 +35,8 @@ function RequireAuth() {
     const { user, loading } = useAuth();
     const location = useLocation();
     if (loading) return <FullScreenSpinner />;
+    // Signed-out web visitors to the front door see the landing page; the desktop app goes straight to sign-in.
+    if (!user && location.pathname === '/' && !location.search && !isNative()) return <Navigate to="/welcome" replace />;
     if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
     return <Outlet />;
 }
@@ -54,6 +59,7 @@ export const router = createBrowserRouter([
                     { index: true, element: <HomePage /> },
                     { path: 'groups/:groupId', element: page(<GroupPage />) },
                     { path: 'activity', element: page(<ActivityPage />) },
+                    { path: 'analysis', element: page(<AnalysisPage />) },
                     { path: 'profile', element: page(<ProfilePage />) },
                     { path: 'join/:token', element: page(<JoinPage />) }
                 ]
@@ -65,6 +71,7 @@ export const router = createBrowserRouter([
     {
         element: <GuestOnly />,
         children: [
+            { path: 'welcome', element: page(<WelcomePage />) },
             {
                 element: <AuthLayout />,
                 children: [
