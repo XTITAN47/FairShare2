@@ -24,18 +24,30 @@ const nav = [
 export function Logo({ className }: { className?: string }) {
     return (
         <span className={clsx('inline-flex items-center gap-2 font-display font-bold tracking-tight', className)}>
-            <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-brand text-brand-fg" aria-hidden>
-                <Plus className="h-4 w-4" strokeWidth={3} />
-            </span>
+            <LogoMark className="h-8 w-8" />
             <span>FairShare</span>
         </span>
+    );
+}
+
+/** The split coin: one coin, two fair halves (brand violet + owed green). */
+export function LogoMark({ className, left = 'var(--color-brand)', right = 'var(--color-owed)' }: { className?: string; left?: string; right?: string }) {
+    return (
+        <svg viewBox="0 0 64 64" className={clsx('shrink-0', className)} aria-hidden>
+            <path d="M30 6a26 26 0 0 0 0 52z" fill={left} />
+            <path d="M34 6a26 26 0 0 1 0 52z" fill={right} />
+        </svg>
     );
 }
 
 function ThemeButton({ className }: { className?: string }) {
     const { dark, toggle } = useThemeToggle();
     return (
-        <button onClick={toggle} className={clsx('rounded-xl border border-border bg-surface p-2 text-fg transition hover:bg-surface-2', className)} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
+        <button
+            onClick={toggle}
+            className={clsx('rounded-xl border border-border bg-surface p-2 text-fg transition hover:bg-surface-2', className)}
+            aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
             {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
         </button>
     );
@@ -43,7 +55,11 @@ function ThemeButton({ className }: { className?: string }) {
 
 function BellButton({ unread, onClick }: { unread: number; onClick: () => void }) {
     return (
-        <button onClick={onClick} className="relative rounded-xl border border-border bg-surface p-2 text-fg transition hover:bg-surface-2" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
+        <button
+            onClick={onClick}
+            className="relative rounded-xl border border-border bg-surface p-2 text-fg transition hover:bg-surface-2"
+            aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
+        >
             <Bell className="h-5 w-5" />
             {unread > 0 && <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-owe" />}
         </button>
@@ -81,20 +97,28 @@ function AccountMenu({ open, onClose, placement }: { open: boolean; onClose: () 
                     <p className="font-semibold text-fg">{me.name}</p>
                     <p className="truncate">{me.email ?? me.phone}</p>
                 </div>
-                <button role="menuitem" className={item} onClick={() => {
+                <button
+                    role="menuitem"
+                    className={item}
+                    onClick={() => {
                         onClose();
                         void navigate('/profile');
-                    }}>
+                    }}
+                >
                     <User className="h-4 w-4" /> Profile and settings
                 </button>
                 <button role="menuitem" className={item} onClick={toggle}>
                     {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />} Appearance: {dark ? 'Dark' : 'Light'}
                 </button>
                 <div className="mx-2 my-1 h-px bg-border" />
-                <button role="menuitem" className={clsx(item, 'font-semibold text-owe')} onClick={() => {
+                <button
+                    role="menuitem"
+                    className={clsx(item, 'font-semibold text-owe')}
+                    onClick={() => {
                         onClose();
                         void signOut();
-                    }}>
+                    }}
+                >
                     <LogOut className="h-4 w-4" /> Sign out
                 </button>
             </div>
@@ -249,10 +273,14 @@ export function AppShell() {
             </div>
 
             <CreateGroupDialog open={creating} onOpenChange={setCreating} />
-            <AddExpenseDialog open={adding} onOpenChange={setAdding} onCreateGroup={() => {
+            <AddExpenseDialog
+                open={adding}
+                onOpenChange={setAdding}
+                onCreateGroup={() => {
                     setAdding(false);
                     setCreating(true);
-                }} />
+                }}
+            />
             <NotificationsPanel open={notesOpen} onOpenChange={setNotesOpen} />
         </div>
     );
@@ -266,7 +294,6 @@ function TabLink({ to, label, icon: Icon, end }: (typeof nav)[number]) {
         </NavLink>
     );
 }
-
 
 export interface ShellContext {
     openCreateGroup: () => void;

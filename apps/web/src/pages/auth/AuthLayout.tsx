@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react';
 import { Link, Outlet } from 'react-router';
-import { Logo } from '../../components/AppShell';
+import { Logo, LogoMark } from '../../components/AppShell';
 import { isNative } from '../../lib/platform';
 
 const points = ['Equal, exact, percentage or shares splits, accurate to the paisa', 'Fewest payments to settle a group, paid straight over UPI', 'Updates live on the web and the Windows app'];
@@ -15,7 +15,10 @@ export function AuthLayout() {
                 <div className="relative flex h-full flex-col justify-between p-12 text-brand-fg">
                     <Link to={home} className="w-fit">
                         <span className="inline-flex items-center gap-2 font-display text-lg font-bold">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-brand-fg font-extrabold text-brand">+</span> FairShare
+                            <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-[#0b0d12] shadow-lg shadow-black/20">
+                                <LogoMark className="h-6 w-6" left="#8E7DFF" right="#5EE0B5" />
+                            </span>
+                            FairShare
                         </span>
                     </Link>
                     <div className="rise">
