@@ -6,7 +6,10 @@ import { toast } from 'sonner';
 import { API_URL, getAccessToken, refreshSession } from './api';
 import { keys } from './queries';
 
-const SOCKET_URL = new URL(API_URL).origin;
+// When the web app reaches the API through its own domain (Vercel rewrite), WebSockets can't
+// follow, so live updates connect to the API host directly. They authenticate with the access
+// token, not the cookie, so the cross-site cookie problem doesn't apply to them.
+const SOCKET_URL = (import.meta.env.VITE_SOCKET_URL || new URL(API_URL, window.location.origin).origin).replace(/\/+$/, '');
 
 /**
  * One socket per signed-in session. The server pushes group changes; the app only
