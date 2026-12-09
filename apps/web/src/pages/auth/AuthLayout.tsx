@@ -10,8 +10,8 @@ export function AuthLayout() {
     return (
         <div className="grid min-h-dvh bg-bg lg:grid-cols-[1.05fr_1fr]">
             <div className="relative hidden overflow-hidden bg-linear-150 from-brand to-brand-deep lg:block">
-                <div aria-hidden className="absolute -top-20 -left-16 h-80 w-80 rounded-full bg-white/15 blur-3xl [animation:drift_18s_ease-in-out_infinite_alternate]" />
-                <div aria-hidden className="absolute right-0 bottom-0 h-96 w-96 rounded-full bg-black/20 blur-3xl [animation:drift_22s_ease-in-out_infinite_alternate-reverse]" />
+                <div aria-hidden className="absolute -top-20 -left-16 h-80 w-80 rounded-full bg-white/15 blur-3xl will-change-transform [animation:drift_18s_ease-in-out_infinite_alternate]" />
+                <div aria-hidden className="absolute right-0 bottom-0 h-96 w-96 rounded-full bg-black/20 blur-3xl will-change-transform [animation:drift_22s_ease-in-out_infinite_alternate-reverse]" />
                 <div className="relative flex h-full flex-col justify-between p-12 text-brand-fg">
                     <Link to={home} className="w-fit">
                         <span className="inline-flex items-center gap-2 font-display text-lg font-bold">

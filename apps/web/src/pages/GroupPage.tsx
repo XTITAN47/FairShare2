@@ -79,7 +79,7 @@ export default function GroupPage() {
     return (
         <div className="animate-in">
             <header className="pt-safe relative -mx-4 -mt-4 mb-5 overflow-hidden bg-linear-135 from-brand to-brand-deep px-4 pt-3 pb-5 text-brand-fg md:mx-0 md:mt-0 md:rounded-3xl md:px-6 md:pt-5 md:pb-6">
-                <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-white/10 blur-2xl [animation:drift_18s_ease-in-out_infinite_alternate]" />
+                <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-white/10 blur-2xl will-change-transform [animation:drift_18s_ease-in-out_infinite_alternate]" />
                 <div className="relative flex items-center justify-between">
                     <Link to="/" className="-ml-2 inline-flex items-center gap-1 rounded-lg p-2 text-sm font-semibold hover:bg-white/10" aria-label="Back">
                         <ArrowLeft className="h-5 w-5" /> <span className="hidden md:inline">Home</span>
@@ -118,7 +118,7 @@ export default function GroupPage() {
                     </span>
                     {group!.archived && <Badge>Archived</Badge>}
                 </div>
-                <div className="relative mt-4 flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-black/15 px-4 py-3 backdrop-blur-sm dark:bg-black/25">
+                <div className="relative mt-4 flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-black/20 px-4 py-3 dark:bg-black/30">
                     <div>
                         <p className="text-sm opacity-85">Your balance</p>
                         <p className="font-display text-2xl font-bold tabular">
@@ -133,7 +133,7 @@ export default function GroupPage() {
                 </div>
             </header>
 
-            <div role="tablist" aria-label="Group sections" className="sticky top-0 z-10 -mx-4 mb-4 bg-bg/90 px-4 py-2 backdrop-blur md:mx-0 md:px-0">
+            <div role="tablist" aria-label="Group sections" className="sticky top-0 z-10 -mx-4 mb-4 bg-bg/90 px-4 py-2 backdrop-blur md:mx-0 md:bg-bg md:px-0 md:backdrop-blur-none">
                 <div className="flex gap-1 rounded-2xl border border-border bg-surface p-1">
                     {(['expenses', 'balances', 'members'] as const).map((t) => (
                         <button

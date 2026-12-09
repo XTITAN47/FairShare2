@@ -46,7 +46,7 @@ export default function ProfilePage() {
     return (
         <div className="space-y-8 animate-in">
             <div className="rise relative overflow-hidden rounded-3xl bg-linear-135 from-brand to-brand-deep p-5 text-brand-fg md:p-6">
-                <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-white/10 blur-2xl [animation:drift_18s_ease-in-out_infinite_alternate]" />
+                <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-white/10 blur-2xl will-change-transform [animation:drift_18s_ease-in-out_infinite_alternate]" />
                 <div className="relative flex items-center gap-4">
                     <span className="pop-in rounded-full ring-4 ring-white/25">
                         <Avatar name={me.name} src={me.avatarUrl} size="lg" />

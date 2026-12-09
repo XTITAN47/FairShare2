@@ -42,6 +42,11 @@ function useCountUp(target: number, ms = 1000) {
     return value;
 }
 
+/** Only this tiny component re-renders on each animation frame, not the whole Home page. */
+function CountUp({ value }: { value: number }) {
+    return <>{money(useCountUp(value))}</>;
+}
+
 function greeting() {
     const h = new Date().getHours();
     return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
@@ -55,7 +60,6 @@ export function HomePage() {
     const owed = data?.totals.owed ?? 0;
     const owe = data?.totals.owe ?? 0;
     const net = owed - owe;
-    const shown = useCountUp(Math.abs(net));
 
     if (error) {
         return (
@@ -89,7 +93,7 @@ export function HomePage() {
                     <section className="flex flex-col gap-4 rounded-3xl bg-linear-135 from-brand to-brand-deep p-6 text-brand-fg lg:col-span-7">
                         <div>
                             <p className="text-sm opacity-85">{net > 0 ? 'Overall, you get back' : net < 0 ? 'Overall, you owe' : 'Overall'}</p>
-                            <p className="font-display text-4xl font-extrabold tracking-tight tabular md:text-5xl">{net === 0 ? 'All settled' : money(shown)}</p>
+                            <p className="font-display text-4xl font-extrabold tracking-tight tabular md:text-5xl">{net === 0 ? 'All settled' : <CountUp value={Math.abs(net)} />}</p>
                         </div>
                         <div>
                             <div className="grow-x flex h-2.5 overflow-hidden rounded-full bg-white/20" style={{ animationDelay: '0.2s' }}>

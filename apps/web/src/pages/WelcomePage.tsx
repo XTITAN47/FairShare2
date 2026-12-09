@@ -44,8 +44,8 @@ export default function WelcomePage() {
             </header>
 
             <section className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 pt-10 pb-20 lg:grid-cols-2 lg:pt-16">
-                <div aria-hidden className="pointer-events-none absolute -top-10 left-0 h-72 w-72 rounded-full bg-brand/25 blur-3xl [animation:drift_16s_ease-in-out_infinite_alternate]" />
-                <div aria-hidden className="pointer-events-none absolute right-10 bottom-0 h-64 w-64 rounded-full bg-brand-deep/20 blur-3xl [animation:drift_20s_ease-in-out_infinite_alternate-reverse]" />
+                <div aria-hidden className="pointer-events-none absolute -top-10 left-0 h-72 w-72 rounded-full bg-brand/25 blur-3xl will-change-transform [animation:drift_16s_ease-in-out_infinite_alternate]" />
+                <div aria-hidden className="pointer-events-none absolute right-10 bottom-0 h-64 w-64 rounded-full bg-brand-deep/20 blur-3xl will-change-transform [animation:drift_20s_ease-in-out_infinite_alternate-reverse]" />
                 <div className="relative rise">
                     <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted">
                         <span className="h-2 w-2 rounded-full bg-brand" /> Free, open and ad-free
@@ -64,7 +64,7 @@ export default function WelcomePage() {
                     </div>
                 </div>
 
-                <div className="relative mx-auto w-full max-w-sm [animation:bob_6s_ease-in-out_infinite]" aria-hidden>
+                <div className="relative mx-auto w-full max-w-sm will-change-transform [animation:bob_6s_ease-in-out_infinite]" aria-hidden>
                     <div className="pop-in rounded-3xl bg-linear-135 from-brand to-brand-deep p-6 text-brand-fg shadow-2xl shadow-brand/30">
                         <p className="text-sm opacity-85">Goa trip · overall you get back</p>
                         <p className="mt-1 font-display text-4xl font-extrabold">₹4,250</p>
@@ -88,7 +88,7 @@ export default function WelcomePage() {
 
             <section className="border-y border-border bg-surface/60 py-4">
                 <div className="overflow-hidden">
-                    <div className="flex w-max gap-10 text-sm font-semibold text-muted [animation:marquee_30s_linear_infinite]">
+                    <div className="flex w-max gap-10 text-sm font-semibold text-muted will-change-transform [animation:marquee_30s_linear_infinite]">
                         {[0, 1].map((k) => (
                             <div key={k} className="flex gap-10" aria-hidden={k === 1}>
                                 {['Weekend trips', 'Shared flats', 'Office lunches', 'Festival budgets', 'Road trips', 'Couples', 'Hostel rooms', 'Wedding gifts'].map((t) => (
