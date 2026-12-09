@@ -5,7 +5,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { Button } from '../components/ui/button';
 import { FormError } from '../components/ui/field';
 import { Card, Empty, Skeleton } from '../components/ui/misc';
-import { errorMessage, get, post } from '../lib/api';
+import { ApiError, errorMessage, get, post } from '../lib/api';
 import type { JoinPreview } from '../lib/types';
 
 export default function JoinPage() {
@@ -13,7 +13,14 @@ export default function JoinPage() {
     const navigate = useNavigate();
     const qc = useQueryClient();
     const [claim, setClaim] = useState('');
-    const preview = useQuery({ queryKey: ['join', token], queryFn: () => get<JoinPreview>(`/groups/join/${token}`), retry: false });
+    const preview = useQuery({
+        queryKey: ['join', token],
+        queryFn: () => get<JoinPreview>(`/groups/join/${token}`),
+        // A link that doesn't exist won't start working, but a server that is waking up (the free
+        // plan sleeps after a quiet spell) or a dropped connection will: keep trying for about a minute.
+        retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 4,
+        retryDelay: 15_000
+    });
     const join = useMutation({
         mutationFn: () => post<{ groupId: string }>(`/groups/join/${token}`, claim ? { claimMemberId: claim } : {}),
         onSuccess: () => {
@@ -23,6 +30,22 @@ export default function JoinPage() {
     });
 
     if (preview.isLoading) return <Skeleton className="h-48 w-full rounded-2xl" />;
+    // Only a "not found" means the link itself is bad (reset by an admin, or the group archived).
+    const deadLink = preview.error instanceof ApiError && preview.error.status === 404;
+    if (preview.error && !deadLink) {
+        return (
+            <Empty
+                title="Couldn't open this invite right now"
+                action={
+                    <Button onClick={() => void preview.refetch()} loading={preview.isFetching}>
+                        Try again
+                    </Button>
+                }
+            >
+                {preview.error instanceof ApiError ? errorMessage(preview.error) : 'The server did not answer. Check your connection and try again in a moment.'} The link itself is fine.
+            </Empty>
+        );
+    }
     if (preview.error || !preview.data) {
         return (
             <Empty title="This invite link doesn't work" action={<Button onClick={() => navigate('/')}>Go home</Button>}>

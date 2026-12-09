@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Button } from '../../components/ui/button';
 import { Field, FormError, Input } from '../../components/ui/field';
 import { Segmented } from '../../components/ui/misc';
@@ -34,7 +34,7 @@ export default function LoginPage() {
 
             <p className="mt-8 text-center text-sm text-muted">
                 New here?{' '}
-                <Link to="/register" className="font-medium text-brand hover:underline">
+                <Link to={{ pathname: '/register', search: useLocation().search }} className="font-medium text-brand hover:underline">
                     Create an account
                 </Link>
             </p>

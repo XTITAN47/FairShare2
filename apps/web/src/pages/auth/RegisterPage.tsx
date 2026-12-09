@@ -1,6 +1,6 @@
 import { registerSchema } from '@fairshare/shared';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Button } from '../../components/ui/button';
 import { Field, FormError, Input } from '../../components/ui/field';
 import { errorMessage, post, type AuthResponse } from '../../lib/api';
@@ -56,7 +56,7 @@ export default function RegisterPage() {
             </form>
             <p className="mt-8 text-center text-sm text-muted">
                 Have an account or a phone login?{' '}
-                <Link to="/login" className="font-medium text-brand hover:underline">
+                <Link to={{ pathname: '/login', search: useLocation().search }} className="font-medium text-brand hover:underline">
                     Sign in
                 </Link>
             </p>
