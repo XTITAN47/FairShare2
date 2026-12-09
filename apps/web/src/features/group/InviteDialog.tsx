@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
 import { Field, FormError, Input } from '../../components/ui/field';
 import { Segmented } from '../../components/ui/misc';
-import { errorMessage } from '../../lib/api';
+import { errorMessage, PUBLIC_URL } from '../../lib/api';
 import { groupApi, keys } from '../../lib/queries';
 import type { GroupDetail } from '../../lib/types';
 
@@ -16,7 +16,7 @@ export function InviteDialog({ open, onOpenChange, group }: { open: boolean; onO
     const [copied, setCopied] = useState(false);
     const qc = useQueryClient();
     const canShare = typeof navigator.share === 'function';
-    const link = group.inviteToken ? `${window.location.origin}/join/${group.inviteToken}` : null;
+    const link = group.inviteToken ? `${PUBLIC_URL}/join/${group.inviteToken}` : null;
 
     const invite = useMutation({
         mutationFn: () => groupApi.invite(group.id, via === 'email' ? { email: value.trim() } : { phone: value.trim() }),

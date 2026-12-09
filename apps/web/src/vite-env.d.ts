@@ -8,6 +8,8 @@ interface ImportMetaEnv {
     readonly VITE_GOOGLE_CLIENT_ID?: string;
     /** Live-updates host when VITE_API_URL is a same-site path like /api/v1 (WebSockets can't be proxied by Vercel). */
     readonly VITE_SOCKET_URL?: string;
+    /** Public web address used in shared links (invite links). Defaults to the production site. */
+    readonly VITE_PUBLIC_URL?: string;
     /** Native build version (x.y.z), compared with the API's MIN_APP_VERSION. */
     readonly VITE_APP_VERSION?: string;
 }

@@ -18,6 +18,12 @@ function fetchWithNotice(input: string, init: RequestInit) {
     });
 }
 
+/**
+ * Where people open shared links. Built apps always use the public site: the Windows app's own
+ * address (tauri.localhost) and one-off Vercel deployment addresses don't work for anyone else.
+ */
+export const PUBLIC_URL = (import.meta.env.VITE_PUBLIC_URL || (import.meta.env.PROD ? 'https://fair-share2.vercel.app' : window.location.origin)).replace(/\/+$/, '');
+
 export const API_URL = apiBase(import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1');
 
 /** Accepts the API's address with or without the /api/v1 path (a common deploy mistake). */
