@@ -10,8 +10,7 @@
     "strictPropertyInitialization": false,
     "noUncheckedIndexedAccess": false,
     "rootDir": ".",
-    "outDir": "dist",
-    "baseUrl": "."
+    "outDir": "dist"
   },
   "include": ["src", "test", "prisma.config.ts", "vitest.config.mts", "scripts"]
 }
